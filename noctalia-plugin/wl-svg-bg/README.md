@@ -19,10 +19,10 @@ surface on the affected outputs, so the two never draw over each other.
 
 - **`wl-svg-bg`** on `PATH` — the renderer itself, a separate program that this
   plugin only drives. It is a small Rust program from
-  [M4jor-Tom/wl-svg-bg.py](https://github.com/M4jor-Tom/wl-svg-bg.py) that links
+  [M4jor-Tom/wallpaper.play](https://github.com/M4jor-Tom/wallpaper.play) that links
   GTK 4, WebKitGTK 6.0 and gtk4-layer-shell. On Arch those are
   `gtk4 webkitgtk-6.0 gtk4-layer-shell`, and
-  `cargo install --locked --git https://github.com/M4jor-Tom/wl-svg-bg.py` builds
+  `cargo install --locked --git https://github.com/M4jor-Tom/wallpaper.play` builds
   it; a Nix flake and a home-manager module are in the repo.
 - **`systemd`** — supplies `systemctl` and `systemd-run`, which start and stop
   the renderer's user unit.
@@ -37,7 +37,9 @@ surface on the affected outputs, so the two never draw over each other.
 3. The wallpaper starts immediately. noctalia stops drawing its own on every
    connected output, and monitors plugged in later are picked up automatically.
 
-Project readings stay live after the editor closes. To pick up edits saved to the same project path, run `systemctl --user restart wl-svg-bg.service`.
+**Hand-made reactive artwork:** choose `name.reactive.svg` for the artist's mappings or `name.reactive.json` for a profile that overrides them. The compound suffix opts into local system readings. Other `.svg` files remain ordinary images, and other `.json` files are Studio projects. The player never searches for a profile next to an SVG. See the [authoring guide](https://github.com/M4jor-Tom/wallpaper.play/blob/master/docs/reactive-svg.md).
+
+Readings stay live after the editor closes. To pick up edits saved to the same path, run `systemctl --user restart wl-svg-bg.service`.
 
 **To turn it off, clear the Wallpaper file field.** That is the off-switch: it
 stops the renderer and gives the outputs back to noctalia. Disabling the plugin
@@ -49,7 +51,7 @@ field is the clean path.
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `svg` | `file` | *(empty)* | Wallpaper file: an animated SVG or saved Patch Bay JSON project. Existing SVG selections are preserved. Empty means the plugin claims nothing and starts nothing, which is also how you switch it off. |
+| `svg` | `file` | *(empty)* | Wallpaper file: a plain SVG, reactive SVG or profile, or saved Patch Bay JSON project. Existing SVG selections are preserved. Empty means the plugin claims nothing and starts nothing, which is also how you switch it off. |
 
 ## Notes
 
@@ -79,5 +81,6 @@ plugin compares this file's contents before writing, and only restarts the
 renderer when the path actually changed — which is what keeps a plain
 `systemctl --user restart noctalia` from reloading your wallpaper.
 
-**Network.** None. Nothing is fetched, and the rendered SVG is loaded from a
-local `file://` URL.
+**Network.** The player needs no network service. Plain SVGs use a local
+`file://` image. Reactive artwork loads from memory with scripts and external
+resources disabled. Use artwork from a source you trust.

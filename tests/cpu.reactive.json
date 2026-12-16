@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "svg": "aurora.reactive.svg",
+  "overrides": {
+    "--accent": {
+      "source": "cpu",
+      "map": {
+        "kind": "color_ramp",
+        "stops": [{"at": 0, "value": "#ff0000"}, {"at": 1, "value": "#00ff00"}]
+      }
+    }
+  }
+}

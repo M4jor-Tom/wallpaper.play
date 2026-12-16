@@ -1,27 +1,35 @@
 //! Select and validate exactly one input before GTK can take over an output.
 use std::{io, path::PathBuf};
 
+use crate::reactive;
 use clap::{CommandFactory, Parser, error::ErrorKind};
 use wallpaper_studio_ui::{Frames, Samples, load_project};
 
 #[derive(Parser)]
 #[command(version, about)]
 pub struct Cli {
-    /// SVG file (defaults to `$WL_SVG_BG_SVG` when neither option is given).
+    /// Ordinary SVG, without system readings (legacy fallback: `WL_SVG_BG_SVG`).
     #[arg(long, conflicts_with = "project")]
     svg: Option<PathBuf>,
     /// Saved Patch Bay project. Restart to pick up later saves.
     #[arg(long)]
     project: Option<PathBuf>,
+    /// Hand-authored reactive SVG or JSON profile with CSS variable overrides.
+    #[arg(long, conflicts_with_all = ["svg", "project"])]
+    reactive: Option<PathBuf>,
 }
 
 pub enum Input {
     Svg(PathBuf),
     Project(Frames, String),
+    Reactive(reactive::Artwork),
 }
 
 impl Cli {
     pub fn prepare(self) -> Result<Input, clap::Error> {
+        if let Some(path) = self.reactive {
+            return preflight(path, |p| reactive::load(&p).map(Input::Reactive));
+        }
         if let Some(path) = self.project {
             return preflight(path, |p| project_input(&p));
         }
@@ -36,7 +44,7 @@ impl Cli {
             .ok_or_else(|| {
                 Self::command().error(
                     ErrorKind::MissingRequiredArgument,
-                    "pass --svg or --project",
+                    "pass --svg, --project or --reactive",
                 )
             })?;
         preflight(svg, |path| Ok(Input::Svg(path)))
@@ -44,6 +52,13 @@ impl Cli {
 }
 
 fn picked_input(path: PathBuf) -> io::Result<Input> {
+    let reactive = path
+        .file_stem()
+        .and_then(|s| std::path::Path::new(s).extension())
+        .is_some_and(|s| s.eq_ignore_ascii_case("reactive"));
+    if reactive {
+        return reactive::load(&path).map(Input::Reactive);
+    }
     match path.extension().and_then(|ext| ext.to_str()) {
         Some(ext) if ext.eq_ignore_ascii_case("svg") => Ok(Input::Svg(path)),
         Some(ext) if ext.eq_ignore_ascii_case("json") => project_input(&path),
@@ -89,6 +104,26 @@ mod tests {
         for path in ["", "/nonexistent/wall.svg", "."] {
             assert!(preflight(path.into(), |p| Ok(Input::Svg(p))).is_err());
         }
+    }
+
+    #[test]
+    fn picker_requires_an_opt_in_suffix_but_svg_always_means_plain() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+        for name in ["aurora.reactive.svg", "cpu.reactive.json"] {
+            assert!(matches!(
+                picked_input(root.join(name)).unwrap(),
+                Input::Reactive(_)
+            ));
+        }
+        let path = root.join("aurora.reactive.svg");
+        let args = Cli::parse_from(["wl-svg-bg", "--svg", path.to_str().unwrap()]);
+        assert!(matches!(args.prepare().unwrap(), Input::Svg(_)));
+        assert!(matches!(
+            picked_input("wall.svg".into()).unwrap(),
+            Input::Svg(_)
+        ));
+        let err = picked_input("bad.Reactive.SVG".into()).err().unwrap();
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
     }
 
     #[test]

@@ -4,7 +4,7 @@ use std::{
     cell::{Cell, RefCell},
     rc::{Rc, Weak},
 };
-use wallpaper_studio_ui::{Frames, Sampler};
+use wallpaper_studio_ui::{Frames, Sampler, Samples};
 use webkit6::{LoadEvent, WebView, prelude::*};
 
 pub struct Playback {
@@ -36,15 +36,22 @@ struct Output {
 }
 
 impl Playback {
-    pub fn start(frames: Frames, svg: String) -> Rc<Self> {
+    pub fn start(mut frames: Frames, svg: String) -> Rc<Self> {
         let feed = Rc::new(Self {
             latest: RefCell::new((1, svg)),
             outputs: RefCell::default(),
         });
         if frames.is_reactive() {
-            sample(Rc::downgrade(&feed), frames);
+            sample(&feed, move |feed, samples| feed.step(&mut frames, samples));
         }
         feed
+    }
+
+    fn step(self: &Rc<Self>, frames: &mut Frames, samples: &Samples) -> Result<(), String> {
+        if let Some(svg) = frames.step(samples)? {
+            self.publish(svg);
+        }
+        Ok(())
     }
 
     fn publish(self: &Rc<Self>, svg: String) {
@@ -111,23 +118,25 @@ impl Playback {
     }
 }
 
-fn sample(feed: Weak<Playback>, mut frames: Frames) {
+pub fn sample<T: 'static>(
+    feed: &Rc<T>,
+    mut update: impl FnMut(&Rc<T>, &Samples) -> Result<(), String> + 'static,
+) {
+    let feed = Rc::downgrade(feed);
     let mut sampler = Sampler::default();
     glib::timeout_add_seconds_local(1, move || {
         let Some(feed) = feed.upgrade() else {
             return glib::ControlFlow::Break;
         };
-        match frames.step(&sampler.sample()) {
-            Ok(Some(svg)) => feed.publish(svg),
-            Err(e) => eprintln!("project update: {e}"),
-            Ok(None) => (),
+        if let Err(e) = update(&feed, &sampler.sample()) {
+            eprintln!("wallpaper update: {e}");
         }
         glib::ControlFlow::Continue
     });
 }
 
 #[cfg(test)]
-mod wayland;
+pub mod wayland;
 
 #[cfg(test)]
 mod tests {

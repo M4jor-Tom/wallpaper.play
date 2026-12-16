@@ -8,7 +8,7 @@ use crate::{page::Content, surface};
 use std::{path::PathBuf, process::Command, time::Duration};
 use wallpaper_studio_ui::{Samples, load_project};
 
-async fn wait_js(view: &WebView, expression: &str) {
+pub async fn wait_js(view: &WebView, expression: &str) {
     let deadline = std::time::Instant::now() + Duration::from_secs(8);
     loop {
         if view
@@ -26,7 +26,7 @@ async fn wait_js(view: &WebView, expression: &str) {
     }
 }
 
-async fn views(app: &gtk::Application, count: usize) -> Vec<WebView> {
+pub async fn views(app: &gtk::Application, count: usize) -> Vec<WebView> {
     for _ in 0..100 {
         let windows = app.windows();
         if windows.len() == count {
@@ -40,7 +40,7 @@ async fn views(app: &gtk::Application, count: usize) -> Vec<WebView> {
     unreachable!("monitor count did not become {count}")
 }
 
-fn sway(args: &[&str]) {
+pub fn sway(args: &[&str]) {
     let out = Command::new("swaymsg").args(args).output().unwrap();
     assert!(out.status.success(), "{out:?}");
 }
@@ -95,23 +95,33 @@ async fn exercise(app: &gtk::Application, feed: &Rc<Playback>, frames: &mut Fram
 #[test]
 #[ignore = "use tests/project-wayland.sh with a private headless compositor"]
 fn changes_speed_and_hotplugs() {
-    let root = PathBuf::from(std::env::var_os("PATCH_BAY_TEST_DIR").unwrap());
-    assert_eq!(
-        PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap()),
-        root.join("run")
-    );
-    assert!(PathBuf::from(std::env::var_os("SWAYSOCK").unwrap()).starts_with(root.join("run")));
+    let root = private_session();
     let project = load_project(&root.join("config/wallpaper.studio.ui/active.json")).unwrap();
     let mut frames = Frames::new(project);
     let feed = Rc::new(Playback {
         latest: RefCell::new((1, render(&mut frames, 0.))),
         outputs: RefCell::default(),
     });
+    let app = application();
+    surface::cover_monitors(&app, Content::Project(feed.clone()));
+    glib::MainContext::default().block_on(exercise(&app, &feed, &mut frames));
+}
+
+pub fn private_session() -> PathBuf {
+    let root = PathBuf::from(std::env::var_os("PATCH_BAY_TEST_DIR").unwrap());
+    assert_eq!(
+        PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap()),
+        root.join("run")
+    );
+    assert!(PathBuf::from(std::env::var_os("SWAYSOCK").unwrap()).starts_with(root.join("run")));
+    root
+}
+
+pub fn application() -> gtk::Application {
     gtk::init().unwrap();
     let app = gtk::Application::builder()
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.register(gio::Cancellable::NONE).unwrap();
-    surface::cover_monitors(&app, Content::Project(feed.clone()));
-    glib::MainContext::default().block_on(exercise(&app, &feed, &mut frames));
+    app
 }

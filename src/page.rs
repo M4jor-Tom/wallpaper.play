@@ -7,6 +7,7 @@ use webkit6::prelude::*;
 pub enum Content {
     File(String),
     Project(Rc<Playback>),
+    Reactive(Rc<crate::reactive::Live>),
 }
 
 impl Content {
@@ -20,6 +21,7 @@ impl Content {
                 view.load_html(html, Some("file:///"));
                 view
             }
+            Self::Reactive(live) => live.view(),
             Self::Project(playback) => {
                 let view = webkit6::WebView::new();
                 playback.attach(&view);

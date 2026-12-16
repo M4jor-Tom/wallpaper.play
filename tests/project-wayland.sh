@@ -19,7 +19,8 @@ if [[ ${1-} != --inside ]]; then
   probe=$(cargo test --locked --bin wl-svg-bg --no-run --message-format=json | jq -r 'select(.profile.test and .executable) | .executable')
   cargo build --locked
   export HOME="$PATCH_BAY_TEST_DIR/home" XDG_CONFIG_HOME="$PATCH_BAY_TEST_DIR/config" XDG_RUNTIME_DIR="$PATCH_BAY_TEST_DIR/run" XDG_CACHE_HOME="$PATCH_BAY_TEST_DIR/cache" XDG_DATA_HOME="$PATCH_BAY_TEST_DIR/data" XDG_STATE_HOME="$PATCH_BAY_TEST_DIR/state"
-  unset WAYLAND_DISPLAY WAYLAND_SOCKET DISPLAY SWAYSOCK I3SOCK NIRI_SOCKET WL_SVG_BG_SVG WL_SVG_BG_INPUT NOTIFY_SOCKET
+  unset WAYLAND_DISPLAY WAYLAND_SOCKET DISPLAY SWAYSOCK I3SOCK NIRI_SOCKET WL_SVG_BG_SVG WL_SVG_BG_INPUT NOTIFY_SOCKET DBUS_SESSION_BUS_ADDRESS
+  unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
   mkdir -m 700 "$XDG_RUNTIME_DIR" "$HOME"
   dbus-run-session -- bash "$0" --inside "$probe"
   exit
@@ -56,12 +57,52 @@ PY
 project="$XDG_CONFIG_HOME/wallpaper.studio.ui/active.json"
 [[ -s $project ]]
 "$2" --ignored --exact playback::wayland::changes_speed_and_hotplugs --nocapture
-# A private datagram receiver plays systemd's side of Type=notify, for both
-# supported paths and an invalid project. No socket or unit on the user bus.
+"$2" --ignored --exact reactive::live::wayland::changes_css_without_reloading --nocapture
+python3 - "$2" <<'PY'
+import http.server, os, subprocess, sys, threading
+from pathlib import Path
+root = Path(os.environ['PATCH_BAY_TEST_DIR'])
+def pixel(label, x):
+    with (root/label).open('rb') as ppm:
+        assert ppm.readline().strip() == b'P6'
+        width, height = map(int, ppm.readline().split())
+        assert ppm.readline().strip() == b'255'
+        ppm.seek(3 * ((height//2)*width + int(width*x)), 1)
+        return tuple(ppm.read(3))
+
+for label, expected in [('empty',(255,0,0)), ('full',(0,255,0)), ('steady',(0,255,0)), ('fallback',(94,234,212))]:
+    actual = pixel(label, .45)
+    assert max(abs(a-b) for a,b in zip(actual,expected)) < 30, (label, actual)
+
+hits = set()
+class Recorder(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        hits.add(self.path)
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/css' if self.path.endswith('.css') else 'image/svg+xml')
+        self.end_headers()
+        if not self.path.endswith('.css'): self.wfile.write(b'<svg xmlns="http://www.w3.org/2000/svg"/>')
+with http.server.HTTPServer(('127.0.0.1',0),Recorder) as server:
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    subprocess.run([sys.argv[1],'--ignored','--exact','reactive::live::wayland::isolation::blocks_external_content'],
+                   env={**os.environ,'TEST_HTTP_PORT':str(server.server_port)},check=True,timeout=35)
+    server.shutdown()
+assert hits == {'/control/image.svg','/control/import.css','/control/navigate'}, hits
+for label, level in [('control',255),('restricted',0)]:
+    markers = [pixel(label,x) for x in (1/6,1/2,5/6)]
+    assert markers == [(level,)*3]*3, (label, markers)
+print('PASS: reactive pixels, hotplug, clocks and script, event, file, network and navigation controls')
+PY
+# A private datagram receiver plays systemd's side of Type=notify. No user bus.
 python3 - "$project" <<'PY'
 import os, socket, subprocess, sys
 root = os.environ['PATCH_BAY_TEST_DIR']
+bad = root+'/bad.reactive.svg'
+with open(bad, 'w') as f: f.write('<svg xmlns="http://www.w3.org/2000/svg"/>')
 for addr, path, valid in [(root+'/notify', sys.argv[1], True),
+                          (root+'/artist', 'tests/aurora.reactive.svg', True),
+                          (root+'/custom', 'tests/cpu.reactive.json', True),
+                          (root+'/rejected', bad, False),
                           ('@picker-'+os.path.basename(root), 'noctalia-plugin/wl-svg-bg/examples/aurora.svg', True),
                           (root+'/invalid', 'tests/unsupported.json', False)]:
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as receiver:

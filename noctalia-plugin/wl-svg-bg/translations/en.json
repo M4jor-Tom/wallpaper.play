@@ -2,7 +2,7 @@
   "settings": {
     "svg": {
       "label": "Wallpaper file",
-      "description": "Choose an animated SVG or a saved Patch Bay project (.json). Sensor changes are live; restart the player after saving edits. Clear this field to restore Noctalia’s wallpaper."
+      "description": "Choose a plain .svg or a Patch Bay .json. To use system readings in hand-made art, choose .reactive.svg or its .reactive.json override profile. Restart after edits. Clear to restore Noctalia’s wallpaper."
     }
   }
 }

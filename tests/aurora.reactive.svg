@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <metadata>
+    <bindings xmlns="urn:wl-svg-bg:bindings:1">
+      <color name="--accent" source="battery">
+        <stop at="0" value="#ff0000"/>
+        <stop at="100" value="#00ff00"/>
+      </color>
+      <range name="--load" source="ram" min="0" max="1"/>
+    </bindings>
+  </metadata>
+  <defs>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#5eead4" style="stop-color:var(--accent, #5eead4)"/>
+      <stop offset="1" stop-color="#102040"/>
+    </radialGradient>
+  </defs>
+  <style>
+    #light { opacity: calc(0.4 + 0.6 * var(--load, 0.5)); }
+    @media (prefers-reduced-motion: no-preference) {
+      #light { animation: drift 47s ease-in-out infinite alternate; }
+      #haze { animation: drift 61s ease-in-out infinite alternate-reverse; }
+      #mist { animation: drift 83s ease-in-out infinite alternate; }
+    }
+    @keyframes drift { to { transform: translateX(120px); } }
+  </style>
+  <rect width="1600" height="900" fill="#102040"/>
+  <circle id="haze" cx="1250" cy="700" r="310" opacity="0.25" fill="url(#glow)"/>
+  <circle id="mist" cx="180" cy="100" r="280" opacity="0.4" fill="url(#glow)"/>
+  <circle id="light" cx="720" cy="450" r="440" fill="url(#glow)"/>
+</svg>

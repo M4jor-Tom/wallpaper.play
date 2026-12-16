@@ -5,17 +5,25 @@ edition = "2024"
 rust-version = "1.93"
 description = "Display an SVG, with its CSS animation running, on the Wayland background layer"
 license = "MIT"
-repository = "https://github.com/M4jor-Tom/wl-svg-bg.py"
+repository = "https://github.com/M4jor-Tom/wallpaper.play"
 publish = false
 
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
-wallpaper-studio-ui = { git = "https://github.com/M4jor-Tom/wallpaper.studio.ui.git", rev = "bdba978385b3c298d6f67accae65ed6a60f28d81", default-features = false }
+# 0.21.3 parses nested XML iteratively rather than on the process stack.
+roxmltree = "0.21.3"
+rustix = { version = "1", features = ["fs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wallpaper-studio-ui = { git = "https://github.com/M4jor-Tom/wallpaper.studio.ui.git", rev = "43da7d3a95e87e410d7982eb499a7536b83f1163", default-features = false }
 # v4_10 is not for us: webkit6 0.6 names `gtk::Accessible`, which gtk4 gates
 # behind that feature, without enabling it itself. Drop it once webkit6 does.
 gtk = { package = "gtk4", version = "0.11", features = ["v4_10"] }
 gtk4-layer-shell = "0.9"
 webkit6 = "0.6"
+
+[dev-dependencies]
+tempfile = { version = "3", default-features = false }
 
 [lints.rust]
 unsafe_code = "forbid"

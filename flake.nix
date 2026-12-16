@@ -58,7 +58,7 @@
             cargoLock = {
               lockFile = ./Cargo.lock;
               outputHashes = {
-                "wallpaper-studio-ui-0.2.0" = "sha256-DhRL9k8RFYcQrvRvA2/dWrzjp3cUceK3lofkEqTH8mI=";
+                "wallpaper-studio-ui-0.2.0" = "sha256-2XcwuXZrBXu0/WhnPVRMfvwIHxczuoPgXL8U2vuhUBQ=";
                 "bgsvg-0.1.0" = "sha256-by/5UEJMi72H8aVbalbSOs7Nnapo0Xs4OJig3Eq+Los=";
               };
             };
