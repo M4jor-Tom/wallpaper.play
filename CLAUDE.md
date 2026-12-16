@@ -12,9 +12,9 @@ nix run . -- --svg /path/to/wall.svg      # or: ./result/bin/wl-svg-bg --svg …
 nix run . -- --project "${XDG_CONFIG_HOME:-$HOME/.config}/wallpaper.studio.ui/active.json"
 nix build .#noctalia-plugin --no-link     # the noctalia plugin directory
 nix flake check                           # builds the package, evaluates both home-manager modules
-nix develop                               # every tool the hooks use; entering it once installs the hooks
+nix develop                               # tools for CI and pre-commit; installs the pre-commit hook
 .githooks/pre-commit                      # fast gates: formatters, clippy, every linter
-.githooks/pre-push                        # pre-commit + cargo test, the Lua test, cargo deny, nix flake check
+.githooks/ci                              # pre-commit + cargo test, the Lua test, cargo deny, nix flake check
 nix develop -c cargo test                 # the Rust unit tests alone
 ```
 
@@ -22,11 +22,11 @@ nix develop -c cargo test                 # the Rust unit tests alone
 
 `git add` a new file before any `nix` command needs it. A flake's source is the git tree, so an untracked `src/foo.rs` does not exist to `nix build` or `nix develop`.
 
-The renderer must run **inside a running wlr-layer-shell Wayland session** (niri, sway, Hyprland, …); the build, `nix flake check`, both hooks and every test run anywhere. `cargo test` covers the pure half: `plan`, `page`, the CLI definition. `surface.rs` is GUI + layer-shell and has no test; verify by running it and confirming stderr shows **no** `layer surface` / `not a layer` warnings and the SVG fills the background rather than opening as a window. To see pixels without touching the live desktop, run it in a throwaway compositor: `WLR_BACKENDS=headless WLR_RENDERER=pixman sway -c /dev/null` under a private `XDG_RUNTIME_DIR` (a short path — a socket path caps at 108 bytes), then `grim`. Two captures a second apart must differ, or the animation is not running.
+The renderer must run **inside a running wlr-layer-shell Wayland session** (niri, sway, Hyprland, …); the build, `nix flake check`, the pre-commit hook and every test run anywhere. `cargo test` covers the pure half: `plan`, `page`, the CLI definition. `surface.rs` is GUI + layer-shell and has no test; verify by running it and confirming stderr shows **no** `layer surface` / `not a layer` warnings and the SVG fills the background rather than opening as a window. To see pixels without touching the live desktop, run it in a throwaway compositor: `WLR_BACKENDS=headless WLR_RENDERER=pixman sway -c /dev/null` under a private `XDG_RUNTIME_DIR` (a short path — a socket path caps at 108 bytes), then `grim`. Two captures a second apart must differ, or the animation is not running.
 
 ## Quality gates
 
-The hooks are the checks, and CI is the hooks: `.github/workflows/ci.yml` installs Nix and runs `.githooks/pre-push`, which runs `.githooks/pre-commit` first. **Add a check to a hook, never to the workflow**, or the two drift apart. Both scripts re-execute themselves under `nix develop` when `$WL_SVG_BG_DEVSHELL` is unset, so they work from any shell; a new tool goes into `devShells.default` in the same change that calls it.
+On every push, `.github/workflows/ci.yml` installs Nix and runs `.githooks/ci`, which runs `.githooks/pre-commit` first. Keep slow checks out of Git's push path so the SSH connection doesn't time out. **Add checks to the scripts, not the workflow.** Both scripts re-execute themselves under `nix develop` when `$WL_SVG_BG_DEVSHELL` is unset, so they work from any shell; a new tool goes into `devShells.default` in the same change that calls it.
 
 Every tracked file type has a gate — the table is in `docs/superpowers/specs/2026-12-06-rust-rewrite-design.md` — and a new file type needs one added. Rust lint policy is declarative: levels in `Cargo.toml`'s `[lints]`, thresholds in `clippy.toml` (cognitive complexity 10, 40 lines per function, 4 arguments, nesting 3), and the hook's `-D warnings` is what turns them into errors. `unsafe` is forbidden, which is also why no test sets an environment variable — that is `unsafe` since edition 2024 — and the `WL_SVG_BG_SVG` fallback is tested by setting the environment on a child process instead.
 

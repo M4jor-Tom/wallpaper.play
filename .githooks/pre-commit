@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The fast gates: every formatter in check mode and every linter. Git runs this
-# before each commit; .githooks/pre-push runs it again, and CI runs that.
+# before each commit; .githooks/ci runs it again on a clean checkout.
 #
 # ponytail: this reads the working tree, not the index, so a partially staged
 # commit can pass on the strength of an unstaged fix. CI's clean checkout

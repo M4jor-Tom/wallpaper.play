@@ -114,7 +114,7 @@
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
           inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.wl-svg-bg ];
-          # Everything .githooks/ runs. A tool missing here is a hook that fails.
+          # Tools for pre-commit and CI.
           packages = [
             pkgs.clippy
             pkgs.rustfmt
@@ -133,13 +133,11 @@
             pkgs.libxml2
             pkgs.file
           ];
-          # The hooks re-enter this shell unless they find this set.
+          # Both scripts re-enter this shell unless they find this set.
           env.WL_SVG_BG_DEVSHELL = "1";
-          # Entering the shell once is what installs the hooks. Guarded,
-          # because `nix develop <this flake>` can be run from another
-          # repository, whose hooks this would otherwise point at nothing.
+          # Don't point Git at a missing hook when entering from another repo.
           shellHook = ''
-            if [ -e .githooks/pre-push ]; then
+            if [ -x .githooks/pre-commit ]; then
               git config core.hooksPath .githooks || true
             fi
           '';

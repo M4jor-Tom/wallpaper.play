@@ -122,9 +122,9 @@ Every tracked file type has a gate:
 | hooks, workflow | shellcheck, actionlint |
 | everything, docs included | typos |
 
-### Hooks
+### Check scripts
 
-Two plain scripts under `.githooks/`, selected by `core.hooksPath`. No hook
+Two plain scripts under `.githooks/`; only `pre-commit` is a Git hook. No hook
 framework: cargo is not installed globally on the development machine, so any
 framework would need a wrapper that enters the dev shell, and at that point the
 wrapper is the hook.
@@ -134,7 +134,7 @@ wrapper is the hook.
   missing tool.
 - `pre-commit` — formatters in check mode, clippy, the caps, every linter in
   the table. Seconds, incremental.
-- `pre-push` — runs `pre-commit`, then `cargo test`, the Lua test,
+- `ci` — runs `pre-commit`, then `cargo test`, the Lua test,
   `cargo deny check`, `nix flake check`. The flake check builds the package,
   which is where the link-order tripwire runs.
 - `pre-commit` reads the working tree, not the index. A partially staged commit
@@ -143,8 +143,8 @@ wrapper is the hook.
 
 ### CI
 
-GitHub Actions, on every push: check out, install Nix, run `.githooks/pre-push`. The workflow
-contains no check of its own, so the hooks and CI cannot disagree.
+On every push, GitHub Actions checks out the code, installs Nix and runs
+`.githooks/ci`. Run the same script locally on demand, not during a push.
 
 ## Packaging
 
