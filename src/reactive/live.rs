@@ -5,7 +5,7 @@ mod wayland;
 use super::{Artwork, stylesheet};
 use gtk::prelude::*;
 use std::{cell::RefCell, rc::Rc};
-use wallpaper_studio_ui::Samples;
+use wallpaper_bind::Samples;
 use webkit6::{
     NavigationPolicyDecision, NetworkSession, PolicyDecisionType, Settings,
     UserContentInjectedFrames, UserContentManager, UserStyleLevel, UserStyleSheet, WebView,

@@ -3,7 +3,8 @@ use std::{io, path::PathBuf};
 
 use crate::reactive;
 use clap::{CommandFactory, Parser, error::ErrorKind};
-use wallpaper_studio_ui::{Frames, Samples, load_project};
+use wallpaper_bind::Samples;
+use wallpaper_studio_project::{Frames, load_project};
 
 #[derive(Parser)]
 #[command(version, about)]

@@ -4,7 +4,8 @@ use std::{
     cell::{Cell, RefCell},
     rc::{Rc, Weak},
 };
-use wallpaper_studio_ui::{Frames, Sampler, Samples};
+use wallpaper_bind::{Sampler, Samples};
+use wallpaper_studio_project::Frames;
 use webkit6::{LoadEvent, WebView, prelude::*};
 
 pub struct Playback {

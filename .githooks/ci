@@ -8,6 +8,10 @@ cd "$(git rev-parse --show-toplevel)"
 .githooks/pre-commit
 # Fail fast even if the package build skips tests.
 cargo test --locked
+cargo metadata --format-version 1 --locked --all-features | jq -e '
+  [.packages[].name] as $names |
+  ($names | index("wallpaper-studio-ui") == null) and
+  all("wallpaper-bind", "wallpaper-studio-project", "bgsvg"; . as $n | [$names[] | select(. == $n)] | length == 1)'
 lua noctalia-plugin/tests/test_service.lua
 cargo deny check
 # Builds the package in the sandbox, which is where the link-order tripwire

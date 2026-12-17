@@ -6,10 +6,7 @@ use serde::{
     de::value::{Error, StrDeserializer},
 };
 use serde_json::{Value, json};
-use wallpaper_studio_ui::{
-    Samples,
-    bindings::{Cable, Mapping, Stop},
-};
+use wallpaper_bind::{Cable, Mapping, Stop};
 
 const SVG: &str = "http://www.w3.org/2000/svg";
 const NS: &str = "urn:wl-svg-bg:bindings:1";
@@ -161,7 +158,7 @@ fn binding(node: Node<'_, '_>) -> Result<Cable> {
             other => return Err(format!("unexpected {other}")),
         }
     }
-    cable.css_value(&Samples::default())?;
+    super::css::validate(&cable)?;
     Ok(cable)
 }
 

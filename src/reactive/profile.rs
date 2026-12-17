@@ -6,10 +6,7 @@ use serde::{
 };
 use serde_json::Value;
 use std::{collections::BTreeMap, fmt, io, marker::PhantomData, path::PathBuf};
-use wallpaper_studio_ui::{
-    Samples,
-    bindings::{BatteryState, Cable, Mapping, Source},
-};
+use wallpaper_bind::{BatteryState, Cable, Mapping, Source};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -122,9 +119,7 @@ pub(super) fn apply(profile: Profile, bindings: &mut Bindings) -> io::Result<()>
             bounds: replacement.bounds,
             overrides: replacement.overrides,
         };
-        cable
-            .css_value(&Samples::default())
-            .map_err(|e| io::Error::other(format!("{name}: {e}")))?;
+        super::css::validate(&cable).map_err(|e| io::Error::other(format!("{name}: {e}")))?;
         *original = cable;
     }
     Ok(())

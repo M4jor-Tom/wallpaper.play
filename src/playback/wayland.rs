@@ -6,7 +6,7 @@
 use super::*;
 use crate::{page::Content, surface};
 use std::{path::PathBuf, process::Command, time::Duration};
-use wallpaper_studio_ui::{Samples, load_project};
+use wallpaper_studio_project::load_project;
 
 pub async fn wait_js(view: &WebView, expression: &str) {
     let deadline = std::time::Instant::now() + Duration::from_secs(8);

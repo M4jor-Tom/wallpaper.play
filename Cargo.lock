@@ -129,7 +129,7 @@ checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 [[package]]
 name = "bgsvg"
 version = "0.1.0"
-source = "git+https://github.com/M4jor-Tom/wallpaper.studio.svg.git#c1361b47364a3f1eb436e2699ea4521f4e15e18e"
+source = "git+https://github.com/M4jor-Tom/wallpaper.studio.svg.git?rev=033fd7f748a96d4da2cd9320895df6770b054a72#033fd7f748a96d4da2cd9320895df6770b054a72"
 dependencies = [
  "askama",
  "pbjson",
@@ -1319,13 +1319,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
-name = "wallpaper-studio-ui"
-version = "0.2.0"
-source = "git+https://github.com/M4jor-Tom/wallpaper.studio.ui.git?rev=43da7d3a95e87e410d7982eb499a7536b83f1163#43da7d3a95e87e410d7982eb499a7536b83f1163"
+name = "wallpaper-bind"
+version = "0.1.0"
+source = "git+https://github.com/M4jor-Tom/wallpaper.bind.git?rev=ec1ce5be6acd0efc21d91cc9e44c2d953627832b#ec1ce5be6acd0efc21d91cc9e44c2d953627832b"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "wallpaper-studio-project"
+version = "0.1.0"
+source = "git+https://github.com/M4jor-Tom/wallpaper.studio.svg.git?rev=033fd7f748a96d4da2cd9320895df6770b054a72#033fd7f748a96d4da2cd9320895df6770b054a72"
 dependencies = [
  "bgsvg",
  "serde",
  "serde_json",
+ "wallpaper-bind",
 ]
 
 [[package]]
@@ -1412,7 +1422,8 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "wallpaper-studio-ui",
+ "wallpaper-bind",
+ "wallpaper-studio-project",
  "webkit6",
 ]
 

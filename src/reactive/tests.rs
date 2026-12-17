@@ -1,7 +1,7 @@
 use super::*;
 use std::{fs, os::unix::fs::symlink};
 use tempfile::tempdir;
-use wallpaper_studio_ui::bindings::BatteryState;
+use wallpaper_bind::BatteryState;
 
 const EXAMPLE: &str = include_str!("../../tests/aurora.reactive.svg");
 const PROFILE: &str = include_str!("../../tests/cpu.reactive.json");
@@ -40,6 +40,19 @@ fn profile_only_replaces_the_named_binding_and_missing_readings_remove_it() {
     let css = render(&custom, &samples);
     assert!(css.contains("--load:0.75") && !css.contains("--accent"));
     assert_eq!(render(&custom, &Samples::default()), "");
+}
+
+#[test]
+fn css_keeps_half_units_that_a_studio_integer_would_round() {
+    let cables = parse(r#"<range name="--rpm" source="cpu" min="0" max="25"/>"#);
+    let s = Samples {
+        cpu: Some(58.),
+        ..Samples::default()
+    };
+    assert_eq!(
+        stylesheet(&cables, &s).unwrap(),
+        ":root{--rpm:14.5 !important;}"
+    );
 }
 
 #[test]
@@ -124,7 +137,8 @@ fn no_profile_escape_or_shadowing() {
     let outside = tmp.path().join("outside.svg");
     fs::write(&outside, EXAMPLE).unwrap();
     symlink(&outside, dir.join("link.svg")).unwrap();
-    fs::write(dir.join("aurora.reactive.svg"), EXAMPLE).unwrap();
+    let svg = dir.join("aurora.reactive.svg");
+    fs::write(&svg, EXAMPLE).unwrap();
     let path = dir.join("bad.json");
     for (from, to) in [
         ("aurora.reactive.svg", "../outside.svg"),
@@ -142,12 +156,20 @@ fn no_profile_escape_or_shadowing() {
             "\"source\": \"cpu\"",
             "\"source\":\"battery\",\"overrides\":{\"PLUGGED\":\"#123456\",\"PLUGGED\":\"#123456\"}",
         ),
+        ("#00ff00", "#00ff00 "),
+        (
+            "\"overrides\": {",
+            r#""overrides": {"--load":{"source":"cpu","map":{"kind":"threshold","stops":[{"at":0,"value":"LOW"}]}},"#,
+        ),
         ("\"at\": 1", "\"at\": 100"),
         ("\"source\":", "\"typo\":1,\"source\":"),
     ] {
         fs::write(&path, PROFILE.replace(from, to)).unwrap();
         assert!(load(&path).is_err(), "accepted {to}");
     }
+    fs::write(&path, PROFILE).unwrap();
+    fs::write(svg, EXAMPLE.replace("#ff0000", " #ff0000")).unwrap();
+    assert!(load(&path).is_err(), "profile hid invalid original color");
 }
 
 #[test]

@@ -1,4 +1,5 @@
 //! A reactive wallpaper is one immutable SVG snapshot and typed CSS outputs.
+mod css;
 mod live;
 mod profile;
 pub use live::Live;
@@ -15,7 +16,7 @@ use std::{
     io::{self, Read},
     path::{Component, Path},
 };
-use wallpaper_studio_ui::{Samples, bindings::Cable};
+use wallpaper_bind::{Cable, Samples};
 
 type Bindings = BTreeMap<String, Cable>;
 
@@ -89,10 +90,7 @@ pub fn load(path: &Path) -> io::Result<Artwork> {
 fn stylesheet(bindings: &Bindings, samples: &Samples) -> Result<String, String> {
     let mut declarations = String::new();
     for (name, cable) in bindings {
-        if let Some(value) = cable
-            .css_value(samples)
-            .map_err(|e| format!("{name}: {e}"))?
-        {
+        if let Some(value) = css::value(cable, samples).map_err(|e| format!("{name}: {e}"))? {
             write!(declarations, "{name}:{value} !important;").map_err(|e| e.to_string())?;
         }
     }

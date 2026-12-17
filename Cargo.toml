@@ -15,7 +15,8 @@ roxmltree = "0.21.3"
 rustix = { version = "1", features = ["fs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-wallpaper-studio-ui = { git = "https://github.com/M4jor-Tom/wallpaper.studio.ui.git", rev = "43da7d3a95e87e410d7982eb499a7536b83f1163", default-features = false }
+wallpaper-bind = { git = "https://github.com/M4jor-Tom/wallpaper.bind.git", rev = "ec1ce5be6acd0efc21d91cc9e44c2d953627832b" }
+wallpaper-studio-project = { git = "https://github.com/M4jor-Tom/wallpaper.studio.svg.git", rev = "033fd7f748a96d4da2cd9320895df6770b054a72" }
 # v4_10 is not for us: webkit6 0.6 names `gtk::Accessible`, which gtk4 gates
 # behind that feature, without enabling it itself. Drop it once webkit6 does.
 gtk = { package = "gtk4", version = "0.11", features = ["v4_10"] }

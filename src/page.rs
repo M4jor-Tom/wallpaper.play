@@ -25,7 +25,7 @@ impl Content {
             Self::Project(playback) => {
                 let view = webkit6::WebView::new();
                 playback.attach(&view);
-                let js = wallpaper_studio_ui::PLAYBACK_JS;
+                let js = wallpaper_studio_project::PLAYBACK_JS;
                 // bgsvg emits a viewBox with xMidYMid slice: viewport-sized SVG crops like object-fit:cover.
                 let html = format!(
                     "<!doctype html><meta charset=utf-8><style>body{{margin:0;background:#000;overflow:hidden}}#stage>svg{{display:block;width:100vw;height:100vh}}</style><div id=stage></div><script>{js}</script>"

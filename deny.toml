@@ -17,6 +17,6 @@ allow = ["Zlib"]
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-git = [
-  "https://github.com/M4jor-Tom/wallpaper.studio.ui.git",
+  "https://github.com/M4jor-Tom/wallpaper.bind.git",
   "https://github.com/M4jor-Tom/wallpaper.studio.svg.git",
 ]
