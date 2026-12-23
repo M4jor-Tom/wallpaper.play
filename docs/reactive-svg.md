@@ -27,6 +27,13 @@ Add one `bindings` block inside a top-level SVG `metadata` element. Some drawing
       <stop at="0" value="0"/>
       <stop at="75" value="1"/>
     </threshold>
+    <threshold name="--day" source="daylight">
+      <stop at="0" value="0"/><stop at="50" value="1"/>
+    </threshold>
+    <color name="--sky" source="daylight">
+      <stop at="0" value="#081027"/>
+      <stop at="100" value="#66bbff"/>
+    </color>
   </bindings>
 </metadata>
 ```
@@ -36,11 +43,13 @@ Use the variables in your artwork. The player supplies values on the SVG root; a
 ```xml
 <circle cx="100" cy="100" r="80" style="fill:var(--accent, #5eead4); opacity:calc(0.4 + 0.6 * var(--heat, 0.5))"/>
 <text x="100" y="100" style="opacity:var(--busy, 0)">Busy</text>
+<text x="100" y="140" style="opacity:var(--day, 0)">Daylight</text>
+<rect width="100%" height="100%" style="fill:var(--sky, #081027)"/>
 ```
 
-- `battery`, `cpu`, `ram` and `gpu` use 0–100 percent. For `temperature` (°C), `upload` and `download` (Mbit/s), set increasing `low` and `high` bounds. Inputs are clamped to those bounds.
+- `battery`, `cpu`, `ram`, `gpu` and `daylight` use 0–100 percent. For `temperature` (°C), `upload` and `download` (Mbit/s), set increasing `low` and `high` bounds. Inputs are clamped to those bounds. Daylight is geometric solar elevation mapped from −6° (0%) through the horizon (50%) to +6° (100%), not measured brightness. Configure local coordinates in `wallpaper/location.json` under `$XDG_CONFIG_HOME` (default `~/.config`); without valid coordinates, daylight is unavailable and CSS fallbacks apply. The setting is local and is never embedded in the SVG or a Studio project.
 - `range` maps to unitless `min` and `max`, which may be reversed. Supply units in CSS, e.g. `calc(var(--heat, 0) * 1turn)`.
-- XML `at` is a percentage of the input range, **not** a raw temperature or rate. Stops must increase from left to right within 0–100. `color` interpolates two or more `#rrggbb` or `#rrggbbaa` stops. `threshold` starts at zero and takes the last numeric stop reached, including equality.
+- XML `at` is a percentage of the input range, **not** a raw temperature or rate. Stops must increase from left to right within 0–100. `color` interpolates two or more `#rrggbb` or `#rrggbbaa` stops. `threshold` starts at zero and takes the last numeric stop reached, including equality. JSON profile stops use fractions from 0 to 1 instead, so XML `50` becomes JSON `0.5`; the daylight threshold above switches at 50% (the horizon).
 - Battery-only `override` values take precedence for `ON_BATTERY`, `PLUGGED` or `NO_BATTERY`. Without a matching override, a missing reading removes the property and restores the CSS fallback. Zero is a reading.
 
 Use a `viewBox` with `preserveAspectRatio="xMidYMid slice"` for full coverage. Changing a color does not restart an unrelated animation; changing its timing in your CSS can. Use trusted, self-contained UTF-8 SVGs up to 16 MiB, 250,000 XML nodes and 256 levels of nesting. Scripts, media and external resources are disabled. DTDs and stylesheet processing instructions are rejected. Internal references such as `url(#glow)` work. The player does not sanitize files for use elsewhere.

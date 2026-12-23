@@ -1,4 +1,6 @@
 use super::*;
+
+mod daylight;
 use std::{fs, os::unix::fs::symlink};
 use tempfile::tempdir;
 use wallpaper_bind::BatteryState;
