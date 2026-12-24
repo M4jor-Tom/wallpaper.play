@@ -3,39 +3,30 @@ use std::{io, path::PathBuf};
 
 use crate::reactive;
 use clap::{CommandFactory, Parser, error::ErrorKind};
-use wallpaper_bind::Samples;
-use wallpaper_studio_project::{Frames, load_project};
 
 #[derive(Parser)]
 #[command(version, about)]
 pub struct Cli {
     /// Ordinary SVG, without system readings (legacy fallback: `WL_SVG_BG_SVG`).
-    #[arg(long, conflicts_with = "project")]
-    svg: Option<PathBuf>,
-    /// Saved Patch Bay project. Restart to pick up later saves.
     #[arg(long)]
-    project: Option<PathBuf>,
-    /// Hand-authored reactive SVG or JSON profile with CSS variable overrides.
-    #[arg(long, conflicts_with_all = ["svg", "project"])]
+    svg: Option<PathBuf>,
+    /// Reactive SVG or JSON profile with CSS variable overrides.
+    #[arg(long, conflicts_with = "svg")]
     reactive: Option<PathBuf>,
 }
 
 pub enum Input {
     Svg(PathBuf),
-    Project(Frames, String),
-    Reactive(reactive::Artwork),
+    Reactive(Box<reactive::Artwork>),
 }
 
 impl Cli {
     pub fn prepare(self) -> Result<Input, clap::Error> {
         if let Some(path) = self.reactive {
-            return preflight(path, |p| reactive::load(&p).map(Input::Reactive));
-        }
-        if let Some(path) = self.project {
-            return preflight(path, |p| project_input(&p));
+            return preflight(path, |p| reactive_input(&p));
         }
         if let Some(svg) = self.svg {
-            return preflight(svg, |p| Ok(Input::Svg(p)));
+            return preflight(svg, plain_svg);
         }
         if let Some(path) = std::env::var_os("WL_SVG_BG_INPUT") {
             return preflight(path.into(), picked_input);
@@ -45,10 +36,10 @@ impl Cli {
             .ok_or_else(|| {
                 Self::command().error(
                     ErrorKind::MissingRequiredArgument,
-                    "pass --svg, --project or --reactive",
+                    "pass --svg or --reactive",
                 )
             })?;
-        preflight(svg, |path| Ok(Input::Svg(path)))
+        preflight(svg, plain_svg)
     }
 }
 
@@ -58,22 +49,24 @@ fn picked_input(path: PathBuf) -> io::Result<Input> {
         .and_then(|s| std::path::Path::new(s).extension())
         .is_some_and(|s| s.eq_ignore_ascii_case("reactive"));
     if reactive {
-        return reactive::load(&path).map(Input::Reactive);
+        return reactive_input(&path);
     }
-    match path.extension().and_then(|ext| ext.to_str()) {
-        Some(ext) if ext.eq_ignore_ascii_case("svg") => Ok(Input::Svg(path)),
-        Some(ext) if ext.eq_ignore_ascii_case("json") => project_input(&path),
-        _ => Err(io::Error::other("expected .svg or .json")),
+    if reactive::extension(&path, "svg") {
+        return Ok(Input::Svg(path));
     }
+    Err(io::Error::other("expected .svg or .reactive.json"))
 }
 
-fn project_input(path: &std::path::Path) -> io::Result<Input> {
-    let mut frames = Frames::new(load_project(path)?);
-    let svg = frames
-        .step(&Samples::default())
-        .map_err(io::Error::other)?
-        .ok_or_else(|| io::Error::other("no initial frame"))?;
-    Ok(Input::Project(frames, svg))
+fn reactive_input(path: &std::path::Path) -> io::Result<Input> {
+    reactive::load(path).map(Box::new).map(Input::Reactive)
+}
+
+fn plain_svg(path: PathBuf) -> io::Result<Input> {
+    // Explicit paths may be extensionless, unlike picker selections.
+    if path.extension().is_some() && !reactive::extension(&path, "svg") {
+        return Err(io::Error::other("expected .svg"));
+    }
+    Ok(Input::Svg(path))
 }
 
 fn preflight(
@@ -125,6 +118,16 @@ mod tests {
         ));
         let err = picked_input("bad.Reactive.SVG".into()).err().unwrap();
         assert_eq!(err.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn explicit_svg_accepts_an_extensionless_symlink() {
+        let dir = tempfile::tempdir().unwrap();
+        let link = dir.path().join("wallpaper");
+        let art = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/aurora.reactive.svg");
+        std::os::unix::fs::symlink(art, &link).unwrap();
+        let args = Cli::parse_from(["wl-svg-bg", "--svg", link.to_str().unwrap()]);
+        assert!(matches!(args.prepare().unwrap(), Input::Svg(p) if p == link));
     }
 
     #[test]

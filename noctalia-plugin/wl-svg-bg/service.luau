@@ -126,7 +126,7 @@ local function activate()
             started()
             return
         end
-        -- A malformed project fails before READY=1. Never replace a failed
+        -- Invalid input fails before READY=1. Never replace a failed
         -- declared unit with a transient one; fall back only if it is absent.
         run(ticket, "systemctl --user show --property=LoadState --value " .. UNIT, function(state)
             if state.stdout and state.stdout:match("^%s*not%-found%s*$") then

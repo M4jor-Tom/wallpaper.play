@@ -2,7 +2,7 @@
   "settings": {
     "svg": {
       "label": "Wallpaper file",
-      "description": "Choose a plain .svg or a Patch Bay .json. To use system readings in hand-made art, choose .reactive.svg or its .reactive.json override profile. Restart after edits. Clear to restore Noctalia’s wallpaper."
+      "description": "Choose a static or animated .svg, a .reactive.svg, or its .reactive.json override profile. Restart after edits. Clear to restore Noctalia’s wallpaper."
     }
   }
 }

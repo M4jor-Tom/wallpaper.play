@@ -17,19 +17,10 @@ fn player(args: &[&str], fallback: Option<&Path>) -> std::io::Result<Output> {
 }
 
 #[test]
-fn invalid_project_is_reported_before_gtk_even_with_a_stale_svg_fallback() {
-    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/unsupported.json");
-    let out = player(
-        &["--project", project.to_str().unwrap()],
-        Some(Path::new("missing.svg")),
-    )
-    .unwrap();
-    assert!(!out.status.success());
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("unsupported project version"),
-        "{:?}",
-        out.stderr
-    );
+fn removed_project_flag_is_not_a_playback_mode() {
+    let out = player(&["--project", "tests/unsupported.json"], None).unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("unexpected argument '--project'"));
 }
 
 #[test]
@@ -43,20 +34,16 @@ fn picker_dispatch_is_between_explicit_flags_and_the_legacy_svg_environment() {
             .env("WL_SVG_BG_INPUT", input)
             .output()
             .unwrap();
-        assert!(!output.status.success());
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
         String::from_utf8_lossy(&output.stderr).into_owned()
     };
-    assert!(run(&[], "tests/unsupported.json").contains("unsupported project version"));
+    assert!(run(&[], "tests/unsupported.json").contains("expected .svg or .reactive.json"));
     assert!(
         run(&["--reactive", "tests/unsupported.json"], "picked.svg").contains("reactive profile")
     );
     assert!(run(&[], "missing file.svg").contains("missing file.svg"));
-    assert!(run(&[], "Cargo.toml").contains("expected .svg or .json"));
+    assert!(run(&[], "Cargo.toml").contains("expected .svg or .reactive.json"));
     assert!(run(&["--svg", "explicit.svg"], "tests/unsupported.json").contains("explicit.svg"));
-    assert!(
-        run(&["--project", "tests/unsupported.json"], "missing.svg")
-            .contains("unsupported project version")
-    );
 }
 
 #[test]
@@ -70,10 +57,6 @@ fn reactive_is_explicit_and_never_retries_bad_metadata_as_an_image() {
         String::from_utf8_lossy(&output.stderr).contains("reactive profile"),
         "{output:?}"
     );
-    for flag in ["--project", "--svg"] {
-        let output = player(&["--reactive", "wall.svg", flag, "other"], None).unwrap();
-        assert!(String::from_utf8_lossy(&output.stderr).contains("cannot be used with"));
-    }
 }
 
 #[test]
@@ -102,7 +85,17 @@ fn svg_path_or_fallback_but_not_two_explicit_modes() {
         (vec![], Some(Path::new("env.svg")), "env.svg"),
         (vec![], None, "--svg"),
         (
-            vec!["--svg", "explicit.svg", "--project", "project.json"],
+            vec!["--svg", "tests/unsupported.json"],
+            None,
+            "expected .svg",
+        ),
+        (
+            vec![],
+            Some(Path::new("tests/unsupported.json")),
+            "expected .svg",
+        ),
+        (
+            vec!["--svg", "explicit.svg", "--reactive", "other.svg"],
             None,
             "cannot be used with",
         ),

@@ -1,12 +1,10 @@
 //! The document each surface loads: the SVG, stretched over the viewport.
 
-use crate::playback::Playback;
 use std::{path::Path, rc::Rc};
 use webkit6::prelude::*;
 
 pub enum Content {
     File(String),
-    Project(Rc<Playback>),
     Reactive(Rc<crate::reactive::Live>),
 }
 
@@ -22,17 +20,6 @@ impl Content {
                 view
             }
             Self::Reactive(live) => live.view(),
-            Self::Project(playback) => {
-                let view = webkit6::WebView::new();
-                playback.attach(&view);
-                let js = wallpaper_studio_project::PLAYBACK_JS;
-                // bgsvg emits a viewBox with xMidYMid slice: viewport-sized SVG crops like object-fit:cover.
-                let html = format!(
-                    "<!doctype html><meta charset=utf-8><style>body{{margin:0;background:#000;overflow:hidden}}#stage>svg{{display:block;width:100vw;height:100vh}}</style><div id=stage></div><script>{js}</script>"
-                );
-                view.load_html(&html, None);
-                view
-            }
         }
     }
 }

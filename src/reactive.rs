@@ -46,7 +46,7 @@ fn read(file: File, limit: u64, label: &str) -> io::Result<String> {
     Ok(text)
 }
 
-fn extension(path: &Path, ext: &str) -> bool {
+pub fn extension(path: &Path, ext: &str) -> bool {
     path.extension()
         .is_some_and(|s| s.eq_ignore_ascii_case(ext))
 }

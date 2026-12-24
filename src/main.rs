@@ -2,7 +2,6 @@
 mod input;
 mod page;
 mod plan;
-mod playback;
 mod reactive;
 mod ready;
 mod surface;
@@ -14,10 +13,7 @@ use std::cell::RefCell;
 fn content(input: input::Input) -> page::Content {
     match input {
         input::Input::Svg(path) => page::Content::File(page::html(&path)),
-        input::Input::Reactive(art) => page::Content::Reactive(reactive::Live::start(art)),
-        input::Input::Project(frames, svg) => {
-            page::Content::Project(playback::Playback::start(frames, svg))
-        }
+        input::Input::Reactive(art) => page::Content::Reactive(reactive::Live::start(*art)),
     }
 }
 

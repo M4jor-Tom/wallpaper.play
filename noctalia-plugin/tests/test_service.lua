@@ -300,15 +300,15 @@ assert(not find(calls, "runAsync", TRANSIENT), "must not spawn a missing binary"
 assert(wallpaper(calls, false) == 0, "a missing renderer must not claim outputs")
 assert(find(calls, "notifyError"), "a missing renderer must be reported")
 
--- A project and an SVG share both launch paths. File names never enter shell commands.
+-- Reactive profiles share both launch paths. File names never enter shell commands.
 for _, transient in ipairs({ false, true }) do
-    local path = '/tmp/My \\"wall".json'
+    local path = '/tmp/My \\"wall".reactive.json'
     calls = load_service(path, TWO, { no_unit = transient })
     assert(
-        find(calls, "writeFile")[3] == 'WL_SVG_BG_INPUT="/tmp/My \\\\\\"wall\\".json"\n',
+        find(calls, "writeFile")[3] == 'WL_SVG_BG_INPUT="/tmp/My \\\\\\"wall\\".reactive.json"\n',
         "systemd path escaping changed"
     )
-    assert(wallpaper(calls, false) == 2, "valid project should claim both outputs")
+    assert(wallpaper(calls, false) == 2, "valid profile should claim both outputs")
     assert(not transient or find(calls, "runAsync", TRANSIENT), "missing transient launch")
     for _, c in ipairs(calls) do
         assert(
@@ -327,7 +327,7 @@ end
 onConfigChanged()
 assert(
     wallpaper(calls, true) == 2 and not find(calls, "runAsync", TRANSIENT),
-    "bad project must restore native wallpaper without replacing the declared unit"
+    "bad input must restore native wallpaper without replacing the declared unit"
 )
 onOutputsChanged()
 assert(wallpaper(calls, false) == 2, "failed replacement reclaimed a monitor")
@@ -336,11 +336,11 @@ assert(
     find(calls, "runAsync", TRANSIENT) and find(calls, "notifyError"),
     "failed transient start must notify"
 )
-assert(wallpaper(calls, false) == 0, "bad transient project claimed a monitor")
+assert(wallpaper(calls, false) == 0, "bad transient input claimed a monitor")
 
 -- Clearing while startup is pending stops it even if no output has yet been claimed.
 local delayed = {}
-calls = load_service("/tmp/active.json", TWO, { defer = delayed })
+calls = load_service("/tmp/live.reactive.svg", TWO, { defer = delayed })
 onOutputsChanged()
 assert(wallpaper(calls, false) == 0, "startup has not signalled readiness")
 noctalia.getConfig = function()

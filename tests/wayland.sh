@@ -1,31 +1,31 @@
 #!/usr/bin/env bash
-# Run in the player's dev shell with sway, swaymsg, grim, python3 and a built sibling editor.
+# Run in the player's dev shell with sway, swaymsg, grim, python3 and dbus-run-session.
 set -euo pipefail
 if [[ ${1-} != --inside ]]; then
-  export PATCH_BAY_TEST_DIR
-  PATCH_BAY_TEST_DIR=$(mktemp -d /tmp/patch-bay.XXXXXX)
+  export WALLPAPER_TEST_DIR
+  WALLPAPER_TEST_DIR=$(mktemp -d /tmp/wl-svg-bg.XXXXXX)
   # shellcheck disable=SC2329 # Invoked by the EXIT trap in this branch.
   clean_root() {
     # Private bus activation may mount GVfs or the document portal until D-Bus exits.
     for _ in {1..100}; do
-      if ! mountpoint -q "$PATCH_BAY_TEST_DIR/run/doc" && ! mountpoint -q "$PATCH_BAY_TEST_DIR/run/gvfs"; then
-        rm -rf --one-file-system -- "$PATCH_BAY_TEST_DIR"; return
+      if ! mountpoint -q "$WALLPAPER_TEST_DIR/run/doc" && ! mountpoint -q "$WALLPAPER_TEST_DIR/run/gvfs"; then
+        rm -rf --one-file-system -- "$WALLPAPER_TEST_DIR"; return
       fi
       sleep .1
     done
-    echo "Private mount still active; leaving $PATCH_BAY_TEST_DIR" >&2
+    echo "Private mount still active; leaving $WALLPAPER_TEST_DIR" >&2
   }
   trap clean_root EXIT
   probe=$(cargo test --locked --bin wl-svg-bg --no-run --message-format=json | jq -r 'select(.profile.test and .executable) | .executable')
   cargo build --locked
-  export HOME="$PATCH_BAY_TEST_DIR/home" XDG_CONFIG_HOME="$PATCH_BAY_TEST_DIR/config" XDG_RUNTIME_DIR="$PATCH_BAY_TEST_DIR/run" XDG_CACHE_HOME="$PATCH_BAY_TEST_DIR/cache" XDG_DATA_HOME="$PATCH_BAY_TEST_DIR/data" XDG_STATE_HOME="$PATCH_BAY_TEST_DIR/state"
+  export HOME="$WALLPAPER_TEST_DIR/home" XDG_CONFIG_HOME="$WALLPAPER_TEST_DIR/config" XDG_RUNTIME_DIR="$WALLPAPER_TEST_DIR/run" XDG_CACHE_HOME="$WALLPAPER_TEST_DIR/cache" XDG_DATA_HOME="$WALLPAPER_TEST_DIR/data" XDG_STATE_HOME="$WALLPAPER_TEST_DIR/state"
   unset WAYLAND_DISPLAY WAYLAND_SOCKET DISPLAY SWAYSOCK I3SOCK NIRI_SOCKET WL_SVG_BG_SVG WL_SVG_BG_INPUT NOTIFY_SOCKET DBUS_SESSION_BUS_ADDRESS
   unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
   mkdir -m 700 "$XDG_RUNTIME_DIR" "$HOME"
   dbus-run-session -- bash "$0" --inside "$probe"
   exit
 fi
-root=${PATCH_BAY_TEST_DIR:?}
+root=${WALLPAPER_TEST_DIR:?}
 [[ $XDG_RUNTIME_DIR == "$root/run" && -z ${SWAYSOCK-} && -z ${WAYLAND_DISPLAY-} ]]
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1 GDK_BACKEND=wayland GSK_RENDERER=cairo GTK_A11Y=none GIO_USE_VFS=local LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
 sway -c /dev/null >"$root/sway.log" 2>&1 & compositor=$!
@@ -38,30 +38,11 @@ for _ in {1..100}; do
   sleep .1
 done
 : "${SWAYSOCK:?headless compositor did not start}" "${WAYLAND_DISPLAY:?no private display}"
-python3 - <<'PY'
-import json, os, re, subprocess
-from urllib.parse import urlencode
-from urllib.request import urlopen, Request
-exe = os.getenv('PATCH_BAY_EDITOR', '../wallpaper.studio.ui/target/debug/wallpaper-studio-ui')
-with subprocess.Popen([exe,'--port','0'],stderr=subprocess.PIPE,text=True) as editor:
-    try:
-        url = editor.stderr.readline().strip().removeprefix('wallpaper-studio-ui: ')
-        token = re.search(rb'name="token" value="([^"]+)"', urlopen(url).read())[1].decode()
-        spin = 'icon.punk.rider.spin_rpm'
-        cables = {spin:{'source':'cpu','map':{'kind':'range','out':[6,12]}}}
-        data = urlencode({'icon':'punk',spin:'9','res-custom':'640x360','token':token,'cables':json.dumps(cables)}).encode()
-        urlopen(Request(url+'save',data,{'Origin':url.rstrip('/')})).read()
-    finally:
-        editor.terminate()
-PY
-project="$XDG_CONFIG_HOME/wallpaper.studio.ui/active.json"
-[[ -s $project ]]
-"$2" --ignored --exact playback::wayland::changes_speed_and_hotplugs --nocapture
 "$2" --ignored --exact reactive::live::wayland::changes_css_without_reloading --nocapture
 python3 - "$2" <<'PY'
 import http.server, os, subprocess, sys, threading
 from pathlib import Path
-root = Path(os.environ['PATCH_BAY_TEST_DIR'])
+root = Path(os.environ['WALLPAPER_TEST_DIR'])
 def pixel(label, x):
     with (root/label).open('rb') as ppm:
         assert ppm.readline().strip() == b'P6'
@@ -94,17 +75,16 @@ for label, level in [('control',255),('restricted',0)]:
 print('PASS: reactive pixels, hotplug, clocks and script, event, file, network and navigation controls')
 PY
 # A private datagram receiver plays systemd's side of Type=notify. No user bus.
-python3 - "$project" <<'PY'
-import os, socket, subprocess, sys
-root = os.environ['PATCH_BAY_TEST_DIR']
+python3 - <<'PY'
+import os, socket, subprocess
+root = os.environ['WALLPAPER_TEST_DIR']
 bad = root+'/bad.reactive.svg'
 invalid_v2 = root+'/invalid-v2.reactive.svg'
 with open(bad, 'w') as f: f.write('<svg xmlns="http://www.w3.org/2000/svg"/>')
 with open(invalid_v2, 'w') as f:
     f.write(open('tests/aurora-user.reactive.svg').read().replace('user.build_progress', 'user.unknown'))
 with open(root+'/aurora.signals.schema.json', 'w') as f: f.write(open('tests/aurora.signals.schema.json').read())
-for addr, path, valid in [(root+'/notify', sys.argv[1], True),
-                          (root+'/artist', 'tests/aurora.reactive.svg', True),
+for addr, path, valid in [(root+'/artist', 'tests/aurora.reactive.svg', True),
                           (root+'/custom', 'tests/cpu.reactive.json', True),
                           (root+'/rejected', bad, False),
                           ('@picker-'+os.path.basename(root), 'noctalia-plugin/wl-svg-bg/examples/aurora.svg', True),
@@ -122,26 +102,27 @@ for addr, path, valid in [(root+'/notify', sys.argv[1], True),
                     receiver.setblocking(False)
                     try: receiver.recv(128)
                     except BlockingIOError: pass
-                    else: raise AssertionError('invalid project claimed readiness')
+                    else: raise AssertionError('invalid input claimed readiness')
             finally:
                 if child.poll() is None: child.terminate()
 PY
 grim "$root/empty.png"
-WL_SVG_BG_INPUT="$project" target/debug/wl-svg-bg >"$root/player.log" 2>&1 & player=$!
+art="$root/live.reactive.svg"
+cp tests/aurora.reactive.svg "$art"
+WL_SVG_BG_INPUT="$art" target/debug/wl-svg-bg >"$root/player.log" 2>&1 & player=$!
 painted=false
 for _ in {1..60}; do
   sleep .2; kill -0 "$player"; grim "$root/live.png"
   if ! cmp -s "$root/live.png" "$root/empty.png"; then painted=true; break; fi
 done
 [[ $painted == true ]]
-# Simulate a later Save. It must not be read at a subsequent sensor tick.
-printf '{"version":2,"size":[640,360],"cables":{},"design":{}}' > "$root/replacement"
-mv "$root/replacement" "$project"; sleep 2; kill -0 "$player"
-! grep -q 'unsupported project version' "$root/player.log" || exit 1
+# A running player keeps its snapshot until restart.
+mv "$root/bad.reactive.svg" "$art"; sleep 2; kill -0 "$player"
+! grep -q 'missing reactive bindings' "$root/player.log" || exit 1
 kill "$player"; wait "$player" || :; unset player
-if WL_SVG_BG_INPUT="$project" target/debug/wl-svg-bg 2>"$root/restart.log"; then exit 1; fi
-grep -q 'unsupported project version' "$root/restart.log"
-echo 'PASS: editor exit, phase continuity, hotplug, standalone player, restart boundary'
+if WL_SVG_BG_INPUT="$art" target/debug/wl-svg-bg 2>"$root/restart.log"; then exit 1; fi
+grep -q 'missing reactive bindings' "$root/restart.log"
+echo 'PASS: standalone player, readiness and restart boundary'
 # Verify file-signal delivery on two real layer-shell outputs after the prior player exits.
 python3 - <<'PY'
 import json, os, subprocess, time, uuid

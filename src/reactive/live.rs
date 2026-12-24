@@ -3,9 +3,9 @@
 mod wayland;
 
 use super::{Artwork, stylesheet};
-use gtk::prelude::*;
+use gtk::{glib, prelude::*};
 use std::{cell::RefCell, rc::Rc};
-use wallpaper_bind::Samples;
+use wallpaper_bind::{Sampler, Samples};
 use webkit6::{
     NavigationPolicyDecision, NetworkSession, PolicyDecisionType, Settings,
     UserContentInjectedFrames, UserContentManager, UserStyleLevel, UserStyleSheet, WebView,
@@ -17,6 +17,20 @@ pub struct Live {
     manager: UserContentManager,
     sheet: RefCell<Option<(String, UserStyleSheet)>>,
     inputs: RefCell<Option<super::inputs::Inputs>>,
+}
+
+fn sample(feed: &Rc<Live>) {
+    let live = Rc::downgrade(feed);
+    let mut sampler = Sampler::default();
+    glib::timeout_add_seconds_local(1, move || {
+        let Some(live) = live.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        if let Err(e) = live.update(&sampler.sample()) {
+            eprintln!("wallpaper update: {e}");
+        }
+        glib::ControlFlow::Continue
+    });
 }
 
 impl Live {
@@ -32,7 +46,7 @@ impl Live {
 
     pub fn start(art: Artwork) -> Rc<Self> {
         let feed = Self::new(art);
-        crate::playback::sample(&feed, |live, s| live.update(s).map(drop));
+        sample(&feed);
         feed
     }
 

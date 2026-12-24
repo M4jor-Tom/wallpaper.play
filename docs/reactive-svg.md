@@ -8,7 +8,7 @@ wl-svg-bg --reactive tests/cpu.reactive.json  # use CPU instead, keep RAM
 wl-svg-bg --svg tests/aurora.reactive.svg     # no system readings
 ```
 
-In Noctalia's **Wallpaper file** picker, choose `name.reactive.svg` or `name.reactive.json` to opt in. Other `.svg` files are images and other `.json` files are Studio projects. The CLI's `--reactive` accepts any `.svg` or `.json` filename. No adjacent profile is loaded automatically. Restart the player after edits (`systemctl --user restart wl-svg-bg.service` for Noctalia). Readings update once a second without restarting the wallpaper.
+In Noctalia's **Wallpaper file** picker, choose `name.reactive.svg` or `name.reactive.json` to opt in. Other `.svg` files are images. The picker rejects other `.json` files. The CLI's `--reactive` accepts any `.svg` or `.json` filename. No adjacent profile is loaded automatically. Restart the player after edits (`systemctl --user restart wl-svg-bg.service` for Noctalia). Readings update once a second without restarting the wallpaper.
 
 ## Add bindings to your SVG
 
@@ -47,7 +47,7 @@ Use the variables in your artwork. The player supplies values on the SVG root; a
 <rect width="100%" height="100%" style="fill:var(--sky, #081027)"/>
 ```
 
-- `battery`, `cpu`, `ram`, `gpu` and `daylight` use 0–100 percent. For `temperature` (°C), `upload` and `download` (Mbit/s), set increasing `low` and `high` bounds. Inputs are clamped to those bounds. Daylight is geometric solar elevation mapped from −6° (0%) through the horizon (50%) to +6° (100%), not measured brightness. Configure local coordinates in `wallpaper/location.json` under `$XDG_CONFIG_HOME` (default `~/.config`); the file must be a regular, non-symlink file no larger than 4096 bytes. Invalid files are ignored, so without valid coordinates daylight is unavailable and CSS fallbacks apply. The setting is local and is never embedded in the SVG or a Studio project.
+- `battery`, `cpu`, `ram`, `gpu` and `daylight` use 0–100 percent. For `temperature` (°C), `upload` and `download` (Mbit/s), set increasing `low` and `high` bounds. Inputs are clamped to those bounds. Daylight is geometric solar elevation mapped from −6° (0%) through the horizon (50%) to +6° (100%), not measured brightness. Configure local coordinates in `wallpaper/location.json` under `$XDG_CONFIG_HOME` (default `~/.config`); the file must be a regular, non-symlink file no larger than 4096 bytes. Invalid files are ignored, so without valid coordinates daylight is unavailable and CSS fallbacks apply. The player keeps the setting local and never writes it to the SVG.
 - `range` maps to unitless `min` and `max`, which may be reversed. Supply units in CSS, e.g. `calc(var(--heat, 0) * 1turn)`.
 - XML `at` is a percentage of the input range, **not** a raw temperature or rate. Stops must increase from left to right within 0–100. `color` interpolates two or more `#rrggbb` or `#rrggbbaa` stops. `threshold` starts at zero and takes the last numeric stop reached, including equality. JSON profile stops use fractions from 0 to 1 instead, so XML `50` becomes JSON `0.5`; the daylight threshold above switches at 50% (the horizon).
 - Battery-only `override` values take precedence for `ON_BATTERY`, `PLUGGED` or `NO_BATTERY`. Without a matching override, a missing reading removes the property and restores the CSS fallback. Zero is a reading.

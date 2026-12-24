@@ -1,4 +1,4 @@
-//! A notify-type user unit must not report a successful start before project validation.
+//! A notify-type user unit must not report a successful start before input validation.
 use std::{
     io,
     os::{

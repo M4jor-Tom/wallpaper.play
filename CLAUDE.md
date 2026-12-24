@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-`wl-svg-bg` renders an SVG — **including its live CSS animation** — on the Wayland background layer, via a WebKitGTK WebView placed on a `wlr-layer-shell` surface. It is the display half for `svg_builder`'s output, but works with any SVG. WebKit is used because it is the only renderer that runs an SVG's CSS animation live; a normal wallpaper tool would rasterize one frozen frame.
+`wl-svg-bg` renders an SVG — **including its live CSS animation** — on the Wayland background layer, via a WebKitGTK WebView placed on a `wlr-layer-shell` surface. WebKit is used because it is the only renderer that runs an SVG's CSS animation live; a normal wallpaper tool would rasterize one frozen frame.
 
 ## Commands
 
@@ -10,7 +10,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 nix build                                 # default package = wl-svg-bg; runs cargo test and the link-order check
 nix run . -- --svg /path/to/wall.svg      # or: ./result/bin/wl-svg-bg --svg …
 nix run . -- --reactive tests/aurora.reactive.svg  # or tests/cpu.reactive.json
-nix run . -- --project "${XDG_CONFIG_HOME:-$HOME/.config}/wallpaper.studio.ui/active.json"
 nix build .#noctalia-plugin --no-link     # the noctalia plugin directory
 nix flake check                           # builds the package, evaluates both home-manager modules
 nix develop                               # tools for CI and pre-commit; installs the pre-commit hook
@@ -35,11 +34,11 @@ Every tracked file type has a gate — the table is in `docs/superpowers/specs/2
 
 The Rust crate in `src/` is the renderer and the only part that draws; `flake.nix` packages it alongside the noctalia plugin (`packages.noctalia-plugin`) and the two home-manager modules described below. `input.rs` parses and preflights the CLI input; `main.rs` starts the `gtk::Application`; `plan.rs` diffs the monitors that exist against the surfaces held; `page.rs` builds the HTML wrapper; `surface.rs` is the GTK shell that applies the plan on every hotplug. For each connected monitor it creates a `gtk::ApplicationWindow`, places it on the **BACKGROUND** layer via `gtk4-layer-shell` (all four edges anchored, `exclusive_zone = -1`, keyboard `NONE`), and fills it with a `webkit6::WebView`. The SVG is loaded through a tiny full-viewport HTML wrapper (`object-fit: cover`) so any resolution/aspect fills without letterboxing; the selected file is validated before GTK starts, and its path is percent-encoded into the wrapper's `file://` URI.
 
-**Patch Bay projects** are read and validated once, before taking over a monitor. Restart after Save; sensor changes do not need a restart. `input.rs` selects one mode (`--project` overrides the SVG environment fallback). With cables, `playback.rs` samples once a second using `wallpaper-bind`. The `wallpaper-studio-project` adapter applies Design fallback for unavailable readings and suppresses unchanged scenes. One generated SVG feeds all ready views using the shared phase-preserving updater. New monitors get the latest picture even with no cables. Arbitrary SVG files stay in the image wrapper; only project renders enter the inline stage. The Noctalia picker sets `WL_SVG_BG_INPUT`, which selects the mode by extension. Explicit flags win; the legacy SVG environment fallback remains last.
+**Input selection.** Explicit flags win over the Noctalia picker's `WL_SVG_BG_INPUT`, then the legacy `WL_SVG_BG_SVG` fallback. The picker accepts `.svg` and `.reactive.json` profiles, not arbitrary JSON. Restart after editing artwork; signal changes do not need a restart.
 
-**Hand-authored reactive SVGs** use `--reactive` or the Noctalia picker suffixes `.reactive.svg` and `.reactive.json` (see `docs/reactive-svg.md`). `src/reactive.rs` validates a startup snapshot. `src/reactive/live.rs` loads SVG bytes without a file origin or scripting, and shares one WebKit user stylesheet across displays. `src/reactive/css.rs` accepts only numbers and exact hex colors from `wallpaper-bind`; never route artist files through the Studio inline updater. `--svg` and `WL_SVG_BG_SVG` remain plain image mode even on annotated files.
+**Reactive SVGs** use `--reactive` or the Noctalia picker suffixes `.reactive.svg` and `.reactive.json` (see `docs/reactive-svg.md`). `src/reactive.rs` validates a startup snapshot. `src/reactive/live.rs` loads SVG bytes without a file origin or scripting, and shares one WebKit user stylesheet across displays. `src/reactive/css.rs` accepts only numbers and exact hex colors from `wallpaper-bind`, sampled once per second. `--svg` and `WL_SVG_BG_SVG` remain plain image mode even on annotated files.
 
-To verify live playback, build the sibling editor and run `bash tests/project-wayland.sh` in the player dev shell with `sway`, `swaymsg`, `grim`, `python3`, and `dbus-run-session` on PATH. The test owns a private session, saves a fixture through the editor, and checks speed/phase, hotplug, reactive pixels, resource isolation and restart semantics without modifying the desktop. Use `LONG_RUN=1` to cross the 83-second drift cycle.
+To verify live playback, run `bash tests/wayland.sh` in the player dev shell with `sway`, `swaymsg`, `grim`, `python3`, and `dbus-run-session` on PATH. The test uses local SVG fixtures and a private session to check animation continuity, hotplug, reactive pixels, resource isolation and restart semantics without modifying the desktop. Use `LONG_RUN=1` to cross the 83-second drift cycle.
 
 **The load-order gotcha (handled by the linker — know it before touching dependencies).** `gtk4-layer-shell` must be loaded *before* `libwayland-client`, or it can't interpose the Wayland connection and GTK silently falls back to a **normal toplevel window** instead of a background surface. **If the wallpaper ever opens as a floating window, this is the first suspect** — run the binary and look for `Failed to initialize layer surface … linked after libwayland`.
 

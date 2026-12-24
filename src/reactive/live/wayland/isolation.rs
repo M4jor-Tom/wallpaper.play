@@ -50,7 +50,7 @@ async fn probe(mode: &str, port: u16) {
 }
 
 #[test]
-#[ignore = "use tests/project-wayland.sh with a private headless compositor"]
+#[ignore = "use tests/wayland.sh with a private headless compositor"]
 fn blocks_external_content() {
     private_session();
     gtk::init().unwrap();

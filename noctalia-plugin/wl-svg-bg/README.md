@@ -33,13 +33,13 @@ surface on the affected outputs, so the two never draw over each other.
 ## Usage
 
 1. Install `wl-svg-bg` and enable this plugin.
-2. In **Wallpaper file**, pick an animated `.svg` (try `examples/aurora.svg`) or the Patch Bay project saved by Wallpaper Studio: `~/.config/wallpaper.studio.ui/active.json`. Upgrade the renderer, plugin, and Home Manager unit together for project support.
+2. In **Wallpaper file**, pick a static or animated `.svg` (try `examples/aurora.svg`).
 3. The wallpaper starts immediately. noctalia stops drawing its own on every
    connected output, and monitors plugged in later are picked up automatically.
 
-**Hand-made reactive artwork:** choose `name.reactive.svg` for the artist's mappings or `name.reactive.json` for a profile that overrides them. The compound suffix opts into local system readings. Other `.svg` files remain ordinary images, and other `.json` files are Studio projects. The player never searches for a profile next to an SVG. See the [authoring guide](https://github.com/M4jor-Tom/wallpaper.play/blob/master/docs/reactive-svg.md).
+**Hand-made reactive artwork:** choose `name.reactive.svg` for the artist's mappings or `name.reactive.json` for a profile that overrides them. The compound suffix opts into local system readings. Other `.svg` files remain ordinary images. Other `.json` files are rejected. The player never searches for a profile next to an SVG. See the [authoring guide](https://github.com/M4jor-Tom/wallpaper.play/blob/master/docs/reactive-svg.md).
 
-Readings stay live after the editor closes. To pick up edits saved to the same path, run `systemctl --user restart wl-svg-bg.service`.
+To pick up edits saved to the same path, run `systemctl --user restart wl-svg-bg.service`.
 
 **To turn it off, clear the Wallpaper file field.** That is the off-switch: it
 stops the renderer and gives the outputs back to noctalia. Disabling the plugin
@@ -51,7 +51,7 @@ field is the clean path.
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `svg` | `file` | *(empty)* | Wallpaper file: a plain SVG, reactive SVG or profile, or saved Patch Bay JSON project. Existing SVG selections are preserved. Empty means the plugin claims nothing and starts nothing, which is also how you switch it off. |
+| `svg` | `file` | *(empty)* | Wallpaper file: a plain SVG, reactive SVG or reactive override profile. Existing SVG selections are preserved. Empty means the plugin claims nothing and starts nothing, which is also how you switch it off. |
 
 ## Notes
 

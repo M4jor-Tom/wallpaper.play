@@ -1,14 +1,11 @@
 //! Controlled fixture only: never enable instrumentation on user input.
 #![expect(clippy::future_not_send, reason = "GTK views stay on the main context")]
 use super::*;
-use crate::{
-    page::Content,
-    playback::wayland::{application, private_session, sway, views, wait_js},
-    reactive, surface,
-};
-use gtk::glib;
+use crate::{page::Content, reactive, surface};
+use helpers::{application, private_session, sway, views, wait_js};
 use std::{path::Path, process::Command, time::Duration};
 
+mod helpers;
 mod isolation;
 
 fn sample(charge: Option<f64>) -> Samples {
@@ -140,7 +137,7 @@ async fn clocks(view: &WebView, feed: &Live) {
 }
 
 #[test]
-#[ignore = "use tests/project-wayland.sh with a private headless compositor"]
+#[ignore = "use tests/wayland.sh with a private headless compositor"]
 fn changes_css_without_reloading() {
     private_session();
     let app = application();
