@@ -73,6 +73,33 @@ fn unacknowledged_events_survive_restart_and_data_keys_sample_together() {
 }
 
 #[test]
+fn vanished_pending_event_clears_and_later_queue_item_delivers() {
+    let (root, mut inputs) = input("null");
+    let dir = root.path().join("wallpaper/test/v1/events/notification");
+    let vanished = dir.join("11111111-1111-1111-1111-111111111111.json");
+    let next = dir.join("22222222-2222-2222-2222-222222222222.json");
+    fs::write(&vanished, "null").unwrap();
+    fs::write(&next, "null").unwrap();
+    assert_eq!(inputs.sample().get("notification"), Some(&1.));
+    fs::remove_file(&vanished).unwrap();
+    inputs.ack();
+    assert_eq!(inputs.sample().get("notification"), None);
+    inputs.ack();
+    assert_eq!(inputs.sample().get("notification"), Some(&1.));
+}
+
+#[test]
+fn malformed_only_event_is_removed_without_emitting() {
+    let (root, mut inputs) = input("null");
+    let file = root
+        .path()
+        .join("wallpaper/test/v1/events/notification/11111111-1111-1111-1111-111111111111.json");
+    fs::write(&file, "\"bad\"").unwrap();
+    assert_eq!(inputs.sample().get("notification"), None);
+    assert!(!file.exists());
+}
+
+#[test]
 fn failed_event_removal_retries_without_reemitting() {
     let (root, mut inputs) = input("null");
     let dir = root.path().join("wallpaper/test/v1/events/notification");
@@ -81,8 +108,10 @@ fn failed_event_removal_retries_without_reemitting() {
     fs::write(&file, "null").unwrap();
     assert_eq!(inputs.sample().get("notification"), Some(&1.));
     fs::rename(&file, &moved).unwrap();
+    fs::create_dir(&file).unwrap();
     inputs.ack();
     assert_eq!(inputs.sample().get("notification"), None);
+    fs::remove_dir(&file).unwrap();
     fs::rename(&moved, &file).unwrap();
     inputs.ack();
     assert!(!file.exists());

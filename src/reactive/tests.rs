@@ -2,6 +2,7 @@ use super::*;
 
 mod daylight;
 mod limits;
+mod signals;
 mod user;
 use std::{fs, os::unix::fs::symlink};
 use tempfile::tempdir;

@@ -169,6 +169,9 @@ impl Signal {
     }
 
     pub(super) fn bounds(&self, explicit: Option<[f64; 2]>) -> Result<[f64; 2], String> {
+        if let Some([low, high]) = explicit {
+            numeric_bounds(Some([low, high]))?;
+        }
         match self.normalize {
             Normalize::Number(schema) => numeric_bounds(explicit.or(schema)),
 

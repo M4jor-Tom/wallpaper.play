@@ -7,6 +7,22 @@ const SVG: &str = "http://www.w3.org/2000/svg";
 const V1: &str = "urn:wl-svg-bg:bindings:1";
 const V2: &str = "urn:wl-svg-bg:bindings:2";
 
+pub(super) fn parse_snapshot(
+    text: &str,
+    parent: Option<&File>,
+    followed: bool,
+) -> Result<(Bindings, Option<Contract>)> {
+    let (bindings, contract) = if followed {
+        parse(text, None)
+    } else {
+        parse(text, parent)
+    }?;
+    if followed && contract.is_some() {
+        return Err("symlinked v2 SVG".into());
+    }
+    Ok((bindings, contract))
+}
+
 pub(super) fn parse(text: &str, parent: Option<&File>) -> Result<(Bindings, Option<Contract>)> {
     let doc = Document::parse_with_options(
         text,

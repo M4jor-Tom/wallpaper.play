@@ -36,6 +36,11 @@ impl Inputs {
         })
     }
 
+    pub(super) fn retain(&mut self, keys: &BTreeSet<String>) {
+        self.contract.signals.retain(|key, _| keys.contains(key));
+        self.values.retain(|key, _| keys.contains(key));
+    }
+
     pub(super) fn sample(&mut self) -> BTreeMap<String, f64> {
         let keys: Vec<_> = self.contract.signals.keys().cloned().collect();
         for key in keys {
@@ -123,11 +128,14 @@ impl Inputs {
             self.gaps.insert(key.into());
         }
         match self.store.remove(key, file) {
-            Ok(()) => {
-                self.events.remove(key);
-                self.delivered.remove(key);
-            }
+            Ok(()) => self.complete_event(key),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => self.complete_event(key),
             Err(error) => eprintln!("reactive event {key}: failed removal: {error}"),
         }
+    }
+
+    fn complete_event(&mut self, key: &str) {
+        self.events.remove(key);
+        self.delivered.remove(key);
     }
 }

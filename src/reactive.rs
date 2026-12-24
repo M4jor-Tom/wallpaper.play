@@ -51,7 +51,7 @@ fn extension(path: &Path, ext: &str) -> bool {
         .is_some_and(|s| s.eq_ignore_ascii_case(ext))
 }
 
-fn referenced(directory: &File, path: &Path) -> io::Result<(String, File)> {
+fn referenced(directory: &File, path: &Path) -> io::Result<(String, File, bool)> {
     if !extension(path, "svg")
         || path.as_os_str().as_encoded_bytes().contains(&b':')
         || path
@@ -76,29 +76,38 @@ fn referenced(directory: &File, path: &Path) -> io::Result<(String, File)> {
         .file_name()
         .ok_or_else(|| io::Error::other("SVG path has no file name"))?;
     // Check containment during the open, not in a racy canonicalize-then-open pair.
-    let fd = openat2(
-        &parent,
-        name,
-        OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY,
-        Mode::empty(),
-        ResolveFlags::BENEATH | ResolveFlags::NO_MAGICLINKS | ResolveFlags::NO_SYMLINKS,
-    )?;
-    Ok((read(fd.into(), 16 << 20, "16 MiB")?, parent))
+    let (fd, followed) = svg_file(&parent, name)?;
+    Ok((read(fd, 16 << 20, "16 MiB")?, parent, followed))
 }
 
-fn direct_svg(path: &Path) -> io::Result<(String, File)> {
+fn direct_svg(path: &Path) -> io::Result<(String, File, bool)> {
     let parent = File::open(path.with_file_name("."))?;
     let name = path
         .file_name()
         .ok_or_else(|| io::Error::other("SVG path has no file name"))?;
-    let fd = openat2(
-        &parent,
+    let (fd, followed) = svg_file(&parent, name)?;
+    Ok((read(fd, 16 << 20, "16 MiB")?, parent, followed))
+}
+
+fn svg_file(parent: &File, name: &std::ffi::OsStr) -> io::Result<(File, bool)> {
+    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY;
+    match openat2(
+        parent,
         name,
-        OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY,
+        flags,
         Mode::empty(),
         ResolveFlags::BENEATH | ResolveFlags::NO_MAGICLINKS | ResolveFlags::NO_SYMLINKS,
-    )?;
-    Ok((read(fd.into(), 16 << 20, "16 MiB")?, parent))
+    ) {
+        Ok(fd) => Ok((fd.into(), false)),
+        Err(strict) => openat2(
+            parent,
+            name,
+            flags,
+            Mode::empty(),
+            ResolveFlags::BENEATH | ResolveFlags::NO_MAGICLINKS,
+        )
+        .map_or_else(|_| Err(strict.into()), |fd| Ok((fd.into(), true))),
+    }
 }
 
 pub fn load(path: &Path) -> io::Result<Artwork> {
@@ -107,24 +116,24 @@ pub fn load(path: &Path) -> io::Result<Artwork> {
 }
 
 fn load_at(path: &Path, runtime: Option<&Path>) -> io::Result<Artwork> {
-    let (text, profile, parent) = if extension(path, "json") {
+    let (text, profile, parent, followed) = if extension(path, "json") {
         let directory = File::open(path.with_file_name("."))?;
         let profile = profile::parse(&read(File::open(path)?, 1 << 20, "1 MiB")?)?;
-        let (text, svg_parent) = referenced(&directory, &profile.svg)
+        let (text, svg_parent, followed) = referenced(&directory, &profile.svg)
             .map_err(|e| io::Error::other(format!("{}: {e}", profile.svg.display())))?;
-        (text, Some(profile), Some(svg_parent))
+        (text, Some(profile), Some(svg_parent), followed)
     } else if extension(path, "svg") {
-        let (text, parent) = direct_svg(path)?;
-        (text, None, Some(parent))
+        let (text, parent, followed) = direct_svg(path)?;
+        (text, None, Some(parent), followed)
     } else {
         return Err(io::Error::other("expected a reactive .svg or .json"));
     };
-    let (mut bindings, mut contract) =
-        xml::parse(&text, parent.as_ref()).map_err(io::Error::other)?;
+    let (mut bindings, contract) =
+        xml::parse_snapshot(&text, parent.as_ref(), followed).map_err(io::Error::other)?;
     if let Some(profile) = profile {
         profile::apply(profile, &mut bindings, contract.as_ref())?;
     }
-    let inputs = if let Some(mut contract) = contract.take() {
+    let inputs = if let Some(contract) = contract {
         let used: std::collections::BTreeSet<_> = bindings
             .values()
             .filter_map(|binding| match binding {
@@ -132,10 +141,11 @@ fn load_at(path: &Path, runtime: Option<&Path>) -> io::Result<Artwork> {
                 Binding::System(_) => None,
             })
             .collect();
-        contract.signals.retain(|key, _| used.contains(key));
         let root = runtime
             .ok_or_else(|| io::Error::other("XDG_RUNTIME_DIR is required for signal inputs"))?;
-        Some(inputs::Inputs::open(root, contract)?)
+        let mut inputs = inputs::Inputs::open(root, contract)?;
+        inputs.retain(&used);
+        Some(inputs)
     } else {
         None
     };
