@@ -16,14 +16,17 @@ pub struct Live {
     art: Artwork,
     manager: UserContentManager,
     sheet: RefCell<Option<(String, UserStyleSheet)>>,
+    inputs: RefCell<Option<super::inputs::Inputs>>,
 }
 
 impl Live {
-    fn new(art: Artwork) -> Rc<Self> {
+    fn new(mut art: Artwork) -> Rc<Self> {
+        let inputs = art.inputs.take();
         Rc::new(Self {
             art,
             manager: UserContentManager::new(),
             sheet: RefCell::default(),
+            inputs: RefCell::new(inputs),
         })
     }
 
@@ -34,12 +37,24 @@ impl Live {
     }
 
     fn update(&self, samples: &Samples) -> Result<bool, String> {
-        let css = stylesheet(&self.art.bindings, samples)?;
+        let mut inputs = self.inputs.borrow_mut();
+        let values = inputs
+            .as_mut()
+            .map(super::inputs::Inputs::sample)
+            .unwrap_or_default();
+        let css = stylesheet(&self.art.bindings, &values, samples)?;
+        let changed = self.install(css);
+        if let Some(state) = inputs.as_mut() {
+            state.ack();
+        }
+        Ok(changed)
+    }
+
+    fn install(&self, css: String) -> bool {
         let mut current = self.sheet.borrow_mut();
         if current.as_ref().map_or("", |(text, _)| text) == css {
-            return Ok(false);
+            return false;
         }
-        // Install first so a style flush never sees an empty sheet between readings.
         let old = current.take();
         if !css.is_empty() {
             let sheet = UserStyleSheet::new(
@@ -55,7 +70,7 @@ impl Live {
         if let Some((_, sheet)) = old {
             self.manager.remove_style_sheet(&sheet);
         }
-        Ok(true)
+        true
     }
 
     pub fn view(&self) -> WebView {

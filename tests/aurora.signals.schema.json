@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:wallpaper:aurora:signals:1",
+  "$defs": {
+    "build_progress": {
+      "description": "Fraction of the current build completed.",
+      "x-kind": "data",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0
+    },
+    "notification": {
+      "description": "Flash once for each notification.",
+      "x-kind": "event",
+      "type": "null"
+    }
+  }
+}

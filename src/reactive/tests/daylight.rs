@@ -12,10 +12,14 @@ fn daylight_threshold_switches_at_fifty_percent_and_missing_removes_it() {
             daylight,
             ..Samples::default()
         };
-        assert!(stylesheet(&bindings, &samples).unwrap().contains(want));
+        assert!(
+            stylesheet(&bindings, &BTreeMap::new(), &samples)
+                .unwrap()
+                .contains(want)
+        );
     }
     assert!(
-        stylesheet(&bindings, &Samples::default())
+        stylesheet(&bindings, &BTreeMap::new(), &Samples::default())
             .unwrap()
             .is_empty()
     );

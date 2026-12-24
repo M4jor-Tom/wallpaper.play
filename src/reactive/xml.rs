@@ -1,18 +1,13 @@
 //! Only schema elements in the declared namespace are bindings, never artwork.
-use super::Bindings;
+use super::{Bindings, binding, contract::Contract};
 use roxmltree::{Document, Node, ParsingOptions};
-use serde::{
-    Deserialize,
-    de::value::{Error, StrDeserializer},
-};
-use serde_json::{Value, json};
-use wallpaper_bind::{Cable, Mapping, Stop};
-
-const SVG: &str = "http://www.w3.org/2000/svg";
-const NS: &str = "urn:wl-svg-bg:bindings:1";
+use std::fs::File;
 type Result<T> = std::result::Result<T, String>;
+const SVG: &str = "http://www.w3.org/2000/svg";
+const V1: &str = "urn:wl-svg-bg:bindings:1";
+const V2: &str = "urn:wl-svg-bg:bindings:2";
 
-pub(super) fn parse(text: &str) -> Result<Bindings> {
+pub(super) fn parse(text: &str, parent: Option<&File>) -> Result<(Bindings, Option<Contract>)> {
     let doc = Document::parse_with_options(
         text,
         ParsingOptions {
@@ -22,7 +17,6 @@ pub(super) fn parse(text: &str) -> Result<Bindings> {
         },
     )
     .map_err(|e| e.to_string())?;
-    // The tokenizer is iterative; keep excessive nesting out of WebKit too.
     if doc
         .descendants()
         .any(|n| n.is_element() && n.ancestors().nth(257).is_some())
@@ -35,10 +29,10 @@ pub(super) fn parse(text: &str) -> Result<Bindings> {
     }) {
         return Err("stylesheet processing instructions are not allowed".into());
     }
-    from_root(doc.root_element())
+    from_root(doc.root_element(), parent)
 }
 
-fn from_root(root: Node<'_, '_>) -> Result<Bindings> {
+fn from_root(root: Node<'_, '_>, parent: Option<&File>) -> Result<(Bindings, Option<Contract>)> {
     if !root.has_tag_name((SVG, "svg")) {
         return Err("expected an SVG document".into());
     }
@@ -46,152 +40,108 @@ fn from_root(root: Node<'_, '_>) -> Result<Bindings> {
         .children()
         .filter(|n| n.has_tag_name((SVG, "metadata")))
         .flat_map(|m| m.children())
-        .filter(|n| {
-            n.tag_name().name() == "bindings"
-                && n.tag_name()
-                    .namespace()
-                    .is_some_and(|ns| ns.starts_with("urn:wl-svg-bg:bindings:"))
-        });
+        .filter(is_binding_block);
     let block = blocks
         .next()
         .ok_or("missing reactive bindings in SVG metadata")?;
     if blocks.next().is_some() {
         return Err("duplicate bindings block".into());
     }
-    if !block.has_tag_name((NS, "bindings")) {
+    let ns = block
+        .tag_name()
+        .namespace()
+        .ok_or("missing binding namespace")?;
+    if ns != V1 && ns != V2 {
         return Err("unsupported bindings version".into());
     }
-    declarations(block)
+    declarations(block, ns, parent)
 }
 
-fn declarations(block: Node<'_, '_>) -> Result<Bindings> {
-    check(block, &[], true)?;
+fn is_binding_block(node: &Node<'_, '_>) -> bool {
+    node.tag_name().name() == "bindings"
+        && node
+            .tag_name()
+            .namespace()
+            .is_some_and(|ns| ns.starts_with("urn:wl-svg-bg:bindings:"))
+}
+
+fn declarations(
+    block: Node<'_, '_>,
+    ns: &str,
+    parent: Option<&File>,
+) -> Result<(Bindings, Option<Contract>)> {
+    check(block, &["schema"], true)?;
+    let attribute = block.attribute("schema");
+    let nodes: Vec<_> = block
+        .children()
+        .filter(|n| {
+            n.is_element()
+                && n.tag_name().namespace() == Some(ns)
+                && n.tag_name().name() == "schema"
+        })
+        .collect();
+    let contract = if ns == V1 {
+        if attribute.is_some() || !nodes.is_empty() {
+            return Err("v1 bindings cannot declare a contract".into());
+        }
+        None
+    } else {
+        Some(Contract::from_xml(attribute, &nodes, parent)?)
+    };
     let mut bindings = Bindings::new();
     for node in block.children().filter(Node::is_element) {
-        let name = attr(node, "name")?;
-        let mut bytes = name.strip_prefix("--").unwrap_or_default().bytes();
-        if !bytes
-            .next()
-            .is_some_and(|c| c.is_ascii_alphabetic() || c == b'_')
-            || !bytes.all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
-        {
-            return Err(format!("invalid CSS variable name {name}"));
+        if node.tag_name().name() == "schema" && node.tag_name().namespace() == Some(ns) {
+            continue;
         }
-        let cable = binding(node).map_err(|e| format!("{name}: {e}"))?;
-        if bindings.insert(name.to_owned(), cable).is_some() {
+        if node.tag_name().namespace() != Some(ns) {
+            return Err(format!("wrong namespace on {}", node.tag_name().name()));
+        }
+        let (name, value) = binding::parse(node, contract.as_ref())
+            .map_err(|e| format!("{}: {e}", node.attribute("name").unwrap_or("binding")))?;
+        valid_variable(&name)?;
+        if bindings.insert(name.clone(), value).is_some() {
             return Err(format!("duplicate variable {name}"));
         }
     }
     if bindings.is_empty() {
         return Err("empty bindings block".into());
     }
-    Ok(bindings)
+    Ok((bindings, contract))
 }
 
-fn check(node: Node<'_, '_>, attrs: &[&str], nested: bool) -> Result<()> {
-    let tag = node.tag_name();
-    if tag.namespace() != Some(NS) {
-        return Err(format!("wrong namespace on {}", tag.name()));
-    }
-    for a in node.attributes() {
-        if a.namespace().is_some() || !attrs.contains(&a.name()) {
-            return Err(format!("unexpected {} attribute {}", tag.name(), a.name()));
-        }
+pub(super) fn required<'a>(node: Node<'a, '_>, key: &str) -> Result<&'a str> {
+    node.attribute(key)
+        .ok_or_else(|| format!("missing {key} on {}", node.tag_name().name()))
+}
+
+pub(super) fn check(node: Node<'_, '_>, attrs: &[&str], nested: bool) -> Result<()> {
+    if node
+        .attributes()
+        .any(|a| a.namespace().is_some() || !attrs.contains(&a.name()))
+    {
+        return Err(format!(
+            "unexpected attribute on {}",
+            node.tag_name().name()
+        ));
     }
     if node.children().any(|n| {
         !(n.is_comment()
             || (nested && n.is_element())
             || (n.is_text() && n.text().unwrap_or_default().trim().is_empty()))
     }) {
-        return Err(format!("unexpected content in {}", tag.name()));
+        return Err(format!("unexpected content in {}", node.tag_name().name()));
     }
     Ok(())
 }
 
-fn attr<'a>(node: Node<'a, '_>, key: &str) -> Result<&'a str> {
-    node.attribute(key)
-        .ok_or_else(|| format!("missing {} on {}", key, node.tag_name().name()))
-}
-
-fn choice<T: for<'de> Deserialize<'de>>(node: Node<'_, '_>, key: &str) -> Result<T> {
-    T::deserialize(StrDeserializer::<Error>::new(attr(node, key)?)).map_err(|e| e.to_string())
-}
-
-fn number(node: Node<'_, '_>, key: &str) -> Result<f64> {
-    attr(node, key)?
-        .parse::<f64>()
-        .ok()
-        .filter(|n| n.is_finite())
-        .ok_or_else(|| format!("expected a finite number for {key}"))
-}
-
-fn binding(node: Node<'_, '_>) -> Result<Cable> {
-    let map = match node.tag_name().name() {
-        "range" => Mapping::Range {
-            out: [number(node, "min")?, number(node, "max")?],
-        },
-        "color" => Mapping::ColorRamp { stops: vec![] },
-        "threshold" => Mapping::Threshold { stops: vec![] },
-        other => return Err(format!("unknown mapping {other}")),
-    };
-    let allowed: &[&str] = if matches!(map, Mapping::Range { .. }) {
-        &["name", "source", "low", "high", "min", "max"]
-    } else {
-        &["name", "source", "low", "high"]
-    };
-    check(node, allowed, true)?;
-    let bounds = if node.has_attribute("low") || node.has_attribute("high") {
-        Some([number(node, "low")?, number(node, "high")?])
-    } else {
-        None
-    };
-    let mut cable = Cable {
-        source: choice(node, "source")?,
-        map,
-        bounds,
-        overrides: std::collections::BTreeMap::new(),
-    };
-    for item in node.children().filter(Node::is_element) {
-        match item.tag_name().name() {
-            "stop" => stop(&mut cable.map, item)?,
-            "override" => state_override(&mut cable, item)?,
-            other => return Err(format!("unexpected {other}")),
-        }
-    }
-    super::css::validate(&cable)?;
-    Ok(cable)
-}
-
-fn state_override(cable: &mut Cable, item: Node<'_, '_>) -> Result<()> {
-    check(item, &["state", "value"], false)?;
-    let value = if matches!(cable.map, Mapping::ColorRamp { .. }) {
-        Value::from(attr(item, "value")?)
-    } else {
-        json!(number(item, "value")?)
-    };
-    if cable
-        .overrides
-        .insert(choice(item, "state")?, value)
-        .is_some()
+fn valid_variable(name: &str) -> Result<()> {
+    let mut bytes = name.strip_prefix("--").unwrap_or_default().bytes();
+    if !bytes
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == b'_')
+        || !bytes.all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
     {
-        return Err("duplicate battery override".into());
-    }
-    Ok(())
-}
-
-fn stop(map: &mut Mapping, node: Node<'_, '_>) -> Result<()> {
-    check(node, &["at", "value"], false)?;
-    let at = number(node, "at")? / 100.;
-    match map {
-        Mapping::ColorRamp { stops } => stops.push(Stop {
-            at,
-            value: attr(node, "value")?.to_owned(),
-        }),
-        Mapping::Threshold { stops } => stops.push(Stop {
-            at,
-            value: json!(number(node, "value")?),
-        }),
-        Mapping::Range { .. } => return Err("range does not take stops".into()),
+        return Err(format!("invalid CSS variable name {name}"));
     }
     Ok(())
 }

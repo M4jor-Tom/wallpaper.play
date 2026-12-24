@@ -1,15 +1,19 @@
-use wallpaper_bind::{Cable, Mapping, Output, Samples};
+use wallpaper_bind::{Cable, Mapping};
 
 pub(super) fn validate(cable: &Cable) -> Result<(), String> {
     cable.validate()?;
+    validate_map(
+        &cable.map,
+        &cable.overrides.values().cloned().collect::<Vec<_>>(),
+    )
+}
+
+pub(super) fn validate_map(map: &Mapping, overrides: &[serde_json::Value]) -> Result<(), String> {
     let exact = |s: &str| s == s.trim();
-    let valid = match &cable.map {
+    let valid = match map {
         Mapping::ColorRamp { stops } => {
             stops.iter().all(|s| exact(&s.value))
-                && cable
-                    .overrides
-                    .values()
-                    .all(|v| v.as_str().is_some_and(exact))
+                && overrides.iter().all(|v| v.as_str().is_some_and(exact))
         }
         Mapping::Threshold { stops } => stops.iter().all(|s| s.value.is_number()),
         Mapping::Range { .. } => true,
@@ -18,15 +22,6 @@ pub(super) fn validate(cable: &Cable) -> Result<(), String> {
         return Err("expected a CSS number or exact hex color".into());
     }
     Ok(())
-}
-
-pub(super) fn value(cable: &Cable, samples: &Samples) -> Result<Option<String>, String> {
-    match cable.resolve(samples)? {
-        None => Ok(None),
-        Some(Output::Number(n)) => Ok(Some(n.to_string())),
-        Some(Output::Color(v)) => Ok(Some(v.as_str().to_ascii_lowercase())),
-        Some(Output::Flag(_) | Output::Choice(_)) => Err("expected a CSS number or color".into()),
-    }
 }
 
 /* Tests adapted from wallpaper.studio.ui/src/bindings.rs.
@@ -56,7 +51,7 @@ SOFTWARE.
 mod tests {
     use super::*;
     use serde_json::json;
-    use wallpaper_bind::{BatteryState, Source};
+    use wallpaper_bind::{BatteryState, Output, Samples, Source};
 
     fn ramp(first: &str) -> Cable {
         serde_json::from_value(
@@ -71,11 +66,13 @@ mod tests {
     fn css_uses_the_same_ramps_without_a_scene() {
         let cable = ramp("#ff0000");
         let mut sample = Samples::default();
-        assert_eq!(value(&cable, &sample).unwrap(), None);
+        assert_eq!(cable.resolve(&sample).unwrap(), None);
         sample.battery_charge = Some(50.);
-        assert_eq!(value(&cable, &sample).unwrap().as_deref(), Some("#808000"));
+        assert!(
+            matches!(cable.resolve(&sample).unwrap(), Some(Output::Color(c)) if c.as_str() == "#808000")
+        );
         sample.battery_state = Some(BatteryState::NoBattery);
-        assert_eq!(value(&cable, &sample).unwrap(), None);
+        assert_eq!(cable.resolve(&sample).unwrap(), None);
     }
 
     #[test]
@@ -94,16 +91,20 @@ mod tests {
             cpu: Some(50.),
             ..Samples::default()
         };
-        let numeric =
+        let numeric: Cable =
             serde_json::from_value(json!({"source":"cpu","map":{"kind":"range","out":[1,0]}}))
                 .unwrap();
-        assert_eq!(value(&numeric, &sample).unwrap().as_deref(), Some("0.5"));
-        let mut steps =
+        assert!(
+            matches!(numeric.resolve(&sample).unwrap(), Some(Output::Number(n)) if n.to_string() == "0.5")
+        );
+        let mut steps: Cable =
             serde_json::from_value(json!({"source":"cpu","map":{"kind":"threshold","stops":[
                 {"at":0,"value":0},{"at":0.5,"value":1}
             ]}}))
             .unwrap();
-        assert_eq!(value(&steps, &sample).unwrap().as_deref(), Some("1"));
+        assert!(
+            matches!(steps.resolve(&sample).unwrap(), Some(Output::Number(n)) if n.to_string() == "1")
+        );
         steps.source = Source::Battery;
         steps
             .overrides

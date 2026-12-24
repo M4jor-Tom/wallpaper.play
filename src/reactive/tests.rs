@@ -1,6 +1,8 @@
 use super::*;
 
 mod daylight;
+mod limits;
+mod user;
 use std::{fs, os::unix::fs::symlink};
 use tempfile::tempdir;
 use wallpaper_bind::BatteryState;
@@ -9,11 +11,15 @@ const EXAMPLE: &str = include_str!("../../tests/aurora.reactive.svg");
 const PROFILE: &str = include_str!("../../tests/cpu.reactive.json");
 
 fn parse(input: &str) -> Bindings {
-    xml::parse(&EXAMPLE.replace(
-        "<range name=\"--load\" source=\"ram\" min=\"0\" max=\"1\"/>",
-        input,
-    ))
+    xml::parse(
+        &EXAMPLE.replace(
+            "<range name=\"--load\" source=\"ram\" min=\"0\" max=\"1\"/>",
+            input,
+        ),
+        None,
+    )
     .unwrap()
+    .0
 }
 
 #[test]
@@ -35,7 +41,8 @@ fn profile_only_replaces_the_named_binding_and_missing_readings_remove_it() {
     assert_eq!(fs::read_to_string(&profile).unwrap(), PROFILE);
     fs::remove_file(svg).unwrap();
     assert_eq!(custom.svg.as_ref(), EXAMPLE.as_bytes());
-    let render = |art: &Artwork, s: &Samples| stylesheet(&art.bindings, s).unwrap();
+    let render =
+        |art: &Artwork, s: &Samples| stylesheet(&art.bindings, &BTreeMap::new(), s).unwrap();
     assert!(render(&artist, &samples).contains("--accent:#ff0000"));
     assert!(render(&custom, &samples).contains("--accent:#00ff00"));
     samples.cpu = None;
@@ -52,7 +59,7 @@ fn css_keeps_half_units_that_a_studio_integer_would_round() {
         ..Samples::default()
     };
     assert_eq!(
-        stylesheet(&cables, &s).unwrap(),
+        stylesheet(&cables, &BTreeMap::new(), &s).unwrap(),
         ":root{--rpm:14.5 !important;}"
     );
 }
@@ -81,7 +88,7 @@ fn all_signal_kinds_use_the_shared_clamping_stops_and_battery_states() {
         temperature: Some(60.),
         ..Samples::default()
     };
-    let css = stylesheet(&cables, &s).unwrap();
+    let css = stylesheet(&cables, &BTreeMap::new(), &s).unwrap();
     for value in [
         "--gpu:0.75 ",
         "--up:100.0 ",
@@ -118,7 +125,7 @@ fn rejects_ambiguous_documents_and_untrusted_css_before_sampling() {
         ),
     ] {
         assert!(
-            xml::parse(&EXAMPLE.replace(from, to)).is_err(),
+            xml::parse(&EXAMPLE.replace(from, to), None).is_err(),
             "accepted {to}"
         );
     }
@@ -128,7 +135,7 @@ fn rejects_ambiguous_documents_and_untrusted_css_before_sampling() {
             "<b:bindings xmlns:b='urn:wl-svg-bg:bindings:1' xmlns=",
         )
         .replace("</bindings>", "</b:bindings>");
-    assert_eq!(xml::parse(&prefixed).unwrap().len(), 2);
+    assert_eq!(xml::parse(&prefixed, None).unwrap().0.len(), 2);
 }
 
 #[test]
@@ -182,18 +189,5 @@ fn profile_records_must_be_named_objects() {
         r#"{"version":1,"svg":"wall.svg","overrides":{"--load":{"source":"ram","map":{"kind":"threshold","stops":[[0,1]]}}}}"#,
     ] {
         assert!(profile::parse(input).is_err(), "accepted {input}");
-    }
-}
-
-#[test]
-fn checks_byte_limits_before_parsing() {
-    let dir = tempdir().unwrap();
-    for (ext, limit) in [("svg", 16), ("json", 1)] {
-        let path = dir.path().join(format!("large.{ext}"));
-        fs::File::create(&path)
-            .unwrap()
-            .set_len((limit << 20) + 1)
-            .unwrap();
-        assert!(load(&path).err().unwrap().to_string().contains("MiB"));
     }
 }

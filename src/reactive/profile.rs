@@ -1,12 +1,16 @@
 //! A profile replaces entire cables. It cannot introduce names or change their types.
-use super::Bindings;
+use super::{
+    Bindings,
+    binding::{Binding, Options},
+    contract::Contract,
+};
 use serde::{
     Deserialize, Deserializer,
     de::{Error, MapAccess, Visitor},
 };
 use serde_json::Value;
 use std::{collections::BTreeMap, fmt, io, marker::PhantomData, path::PathBuf};
-use wallpaper_bind::{BatteryState, Cable, Mapping, Source};
+use wallpaper_bind::{BatteryState, Mapping};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -20,7 +24,7 @@ pub(super) struct Profile {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Replacement {
-    source: Source,
+    source: String,
     map: Mapping,
     #[serde(default, deserialize_with = "bounds")]
     bounds: Option<[f64; 2]>,
@@ -34,7 +38,7 @@ fn bounds<'de, D: Deserializer<'de>>(d: D) -> Result<Option<[f64; 2]>, D::Error>
 }
 
 // Derived structs reject duplicate fields; maps normally silently keep the last key.
-fn unique<'de, D, K, V>(d: D) -> Result<BTreeMap<K, V>, D::Error>
+pub(super) fn unique<'de, D, K, V>(d: D) -> Result<BTreeMap<K, V>, D::Error>
 where
     D: Deserializer<'de>,
     K: Deserialize<'de> + Ord + fmt::Debug,
@@ -61,7 +65,10 @@ impl<'de, K: Deserialize<'de> + Ord + fmt::Debug, V: Deserialize<'de>> Visitor<'
     }
 }
 
-fn ensure_new<K: Ord + fmt::Debug, V, E: Error>(map: &BTreeMap<K, V>, key: &K) -> Result<(), E> {
+pub(super) fn ensure_new<K: Ord + fmt::Debug, V, E: Error>(
+    map: &BTreeMap<K, V>,
+    key: &K,
+) -> Result<(), E> {
     if map.contains_key(key) {
         return Err(E::custom(format!("duplicate key {key:?}")));
     }
@@ -101,26 +108,38 @@ pub(super) fn parse(text: &str) -> io::Result<Profile> {
     Ok(profile)
 }
 
-pub(super) fn apply(profile: Profile, bindings: &mut Bindings) -> io::Result<()> {
+pub(super) fn apply(
+    profile: Profile,
+    bindings: &mut Bindings,
+    contract: Option<&Contract>,
+) -> io::Result<()> {
     for (name, replacement) in profile.overrides {
         let original = bindings
             .get_mut(&name)
             .ok_or_else(|| io::Error::other(format!("undeclared variable {name}")))?;
-        if matches!(original.map, Mapping::ColorRamp { .. })
-            != matches!(replacement.map, Mapping::ColorRamp { .. })
-        {
+        if output_type(original) != matches!(replacement.map, Mapping::ColorRamp { .. }) {
             return Err(io::Error::other(format!(
                 "{name}: incompatible output type"
             )));
         }
-        let cable = Cable {
-            source: replacement.source,
-            map: replacement.map,
-            bounds: replacement.bounds,
-            overrides: replacement.overrides,
-        };
-        super::css::validate(&cable).map_err(|e| io::Error::other(format!("{name}: {e}")))?;
-        *original = cable;
+        let binding = Binding::new(
+            replacement.source.as_str(),
+            replacement.map,
+            Options {
+                bounds: replacement.bounds,
+                overrides: replacement.overrides,
+            },
+            contract,
+        )
+        .map_err(|e| io::Error::other(format!("{name}: {e}")))?;
+        *original = binding;
     }
     Ok(())
+}
+
+const fn output_type(binding: &Binding) -> bool {
+    match binding {
+        Binding::System(c) => matches!(c.map, Mapping::ColorRamp { .. }),
+        Binding::User { map, .. } => matches!(map, Mapping::ColorRamp { .. }),
+    }
 }

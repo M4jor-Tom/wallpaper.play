@@ -35,6 +35,7 @@ async fn probe(mode: &str, port: u16) {
         Live::new(Artwork {
             svg,
             bindings: reactive::Bindings::new(),
+            inputs: None,
         })
         .view()
     };
