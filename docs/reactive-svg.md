@@ -61,3 +61,33 @@ Copy [the CPU profile](../tests/cpu.reactive.json) next to the SVG. Keep `versio
 Each entry in `overrides` replaces a whole binding by name and must retain its output type (number or color). An empty object keeps all defaults. Use `source` and `map`, optional `bounds: [low, high]` for input units, and optional battery `overrides` keyed by state. Map kinds are `range` with `out: [min, max]`, or `color_ramp` and `threshold` with `stops`. JSON `at` is a **fraction from 0 to 1**, so XML `75` becomes JSON `0.75`.
 
 If CPU becomes unavailable with the example profile, the accent returns to turquoise, not the battery color. Select the SVG alone to restore the artist's mappings. Neither file is modified.
+
+## Publish user signals
+
+The [Aurora signal SVG](../tests/aurora-user.reactive.svg) declares user-controlled signals in the [schema fixture](../tests/aurora.signals.schema.json). A binding uses `source="user.<name>"`; the name must exist in the sidecar schema's `$defs`. Each definition needs `x-kind: "data"` or `"event"`. Data definitions specify a JSON type, bounds where numeric, and an optional default. Defaults are used when data has not been published; malformed updates leave the last valid value in place. Event definitions are consumed once per event and must use unique filenames.
+
+The producer and player agree on the private directory derived from the SVG filename (`aurora-user.reactive.svg` here). The player owns the runtime namespace and creates it under `$XDG_RUNTIME_DIR/wallpaper/aurora/v1/`; do not put runtime files beside the artwork. Version `v1` is part of the protocol path. A breaking contract uses a new version instead of silently changing v1. Runtime files are private to the user and local machine; do not put secrets in them.
+
+Publish data by writing a temporary sibling and atomically renaming it into place. This stdlib-only example matches the fixture's `build_progress` definition:
+
+```python
+import json, os, uuid
+from pathlib import Path
+root = Path(os.environ['XDG_RUNTIME_DIR']) / 'wallpaper/aurora/v1'
+def publish(path, value):
+    tmp = path.with_name('.' + uuid.uuid4().hex + '.tmp')
+    tmp.write_text(json.dumps(value, allow_nan=False), encoding='utf-8')
+    tmp.replace(path)
+
+progress = root / 'data/build_progress.json'
+publish(progress, 0.75)
+```
+
+Remove a data file to return to its schema default or CSS fallback. Publish an event by atomically creating one uniquely named JSON file in `events/<name>/`; the fixture's notification is a `null` payload:
+
+```python
+for _ in range(3):
+    publish(root / 'events/notification' / f'{uuid.uuid4()}.json', None)
+```
+
+One player consumes a runtime namespace. Event files are one-shot and may be removed by that player; multiple players must not consume the same namespace. The player polls once a second, so delivery is not immediate, and the filesystem protocol makes no ordering guarantee between distinct event files. Do not rely on event ordering or use events for durable history.

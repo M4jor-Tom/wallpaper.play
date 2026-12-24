@@ -98,13 +98,18 @@ python3 - "$project" <<'PY'
 import os, socket, subprocess, sys
 root = os.environ['PATCH_BAY_TEST_DIR']
 bad = root+'/bad.reactive.svg'
+invalid_v2 = root+'/invalid-v2.reactive.svg'
 with open(bad, 'w') as f: f.write('<svg xmlns="http://www.w3.org/2000/svg"/>')
+with open(invalid_v2, 'w') as f:
+    f.write(open('tests/aurora-user.reactive.svg').read().replace('user.build_progress', 'user.unknown'))
+with open(root+'/aurora.signals.schema.json', 'w') as f: f.write(open('tests/aurora.signals.schema.json').read())
 for addr, path, valid in [(root+'/notify', sys.argv[1], True),
                           (root+'/artist', 'tests/aurora.reactive.svg', True),
                           (root+'/custom', 'tests/cpu.reactive.json', True),
                           (root+'/rejected', bad, False),
                           ('@picker-'+os.path.basename(root), 'noctalia-plugin/wl-svg-bg/examples/aurora.svg', True),
-                          (root+'/invalid', 'tests/unsupported.json', False)]:
+                          (root+'/invalid', 'tests/unsupported.json', False),
+                          (root+'/invalid-v2', invalid_v2, False)]:
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as receiver:
         receiver.bind('\0'+addr[1:] if addr.startswith('@') else addr)
         receiver.settimeout(8)
@@ -137,3 +142,101 @@ kill "$player"; wait "$player" || :; unset player
 if WL_SVG_BG_INPUT="$project" target/debug/wl-svg-bg 2>"$root/restart.log"; then exit 1; fi
 grep -q 'unsupported project version' "$root/restart.log"
 echo 'PASS: editor exit, phase continuity, hotplug, standalone player, restart boundary'
+# Verify file-signal delivery on two real layer-shell outputs after the prior player exits.
+python3 - <<'PY'
+import json, os, subprocess, time, uuid
+from pathlib import Path
+root = Path(os.environ['XDG_RUNTIME_DIR']) / 'wallpaper/aurora/v1'
+exe = Path('target/debug/wl-svg-bg').resolve()
+fixture = Path('tests/aurora-user.reactive.svg').resolve()
+previous = Path(os.environ['WALLPAPER_PREVIOUS_PLAYER']).resolve() if os.environ.get('WALLPAPER_PREVIOUS_PLAYER') else None
+
+def outputs():
+    return [o['name'] for o in json.loads(subprocess.check_output(['swaymsg','-t','get_outputs','-r'])) if o['active']]
+def publish(path, value):
+    tmp = path.with_name('.' + uuid.uuid4().hex + '.tmp')
+    tmp.write_text(json.dumps(value, allow_nan=False), encoding='utf-8')
+    tmp.replace(path)
+def pixels(name):
+    ppm = subprocess.check_output(['grim','-o',name,'-t','ppm','-'])
+    header, body = ppm.split(b'255\n',1)
+    width, height = map(int, header.splitlines()[1].split())
+    def at(fraction):
+        x, y = int(width*fraction), height//2
+        return tuple(body[3*(y*width+x):3*(y*width+x)+3])
+    return at(.25), at(.75)
+def wait_for(predicate, seconds=15):
+    end = time.monotonic()+seconds
+    while time.monotonic() < end:
+        if predicate(): return
+        time.sleep(.1)
+    raise AssertionError(('timed out waiting for dual-output signal transition', json.loads(subprocess.check_output(['swaymsg','-t','get_outputs','-r'])), {n: pixels(n) for n in outputs()}, list(root.rglob('*')), player.poll(), (Path(os.environ['XDG_RUNTIME_DIR'])/'player-signals.log').read_text()))
+
+if previous:
+    with subprocess.Popen([str(previous),'--reactive',str(fixture)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True) as old:
+        message = old.communicate(timeout=10)[1]
+        assert old.returncode == 2 and 'unsupported bindings version' in message, (old.returncode,message)
+
+player_log = (Path(os.environ['XDG_RUNTIME_DIR'])/'player-signals.log').open('w')
+player = subprocess.Popen([str(exe),'--reactive',str(fixture)], stdout=subprocess.DEVNULL, stderr=player_log, text=True)
+try:
+    wait_for(lambda: (root/'data').is_dir() and (root/'events/notification').is_dir())
+    wait_for(lambda: all(pixels(n)[1] < (20,20,20) for n in outputs()))
+    assert player.poll() is None
+    progress = root / 'data/build_progress.json'
+    publish(progress, 0.75)
+    wait_for(lambda: all(all(abs(c-191) < 30 for c in pixels(n)[0]) for n in outputs()))
+    progress.unlink()
+    wait_for(lambda: all(max(pixels(n)[0]) < 20 for n in outputs()))
+    subprocess.run(['swaymsg','create_output','signal-probe'],check=True,capture_output=True)
+    wait_for(lambda: len(outputs()) == 2)
+    names = outputs()
+    wait_for(lambda: all(max(pixels(n)[0]) < 20 and max(pixels(n)[1]) < 20 for n in names))
+    publish(progress, 0.75)
+    wait_for(lambda: all(all(abs(c-191) < 30 for c in pixels(n)[0]) for n in names))
+    publish(progress, 'oops')
+    time.sleep(2.2)
+    assert all(all(abs(c-191) < 30 for c in pixels(n)[0]) for n in names)
+    progress.unlink()
+    wait_for(lambda: all(max(pixels(n)[0]) < 20 for n in names))
+
+    queue = root/'events/notification'
+    for _ in range(3): publish(queue/f'{uuid.uuid4()}.json', None)
+    expected = [False, True, False, True, False, True, False]
+    histories = {name: [] for name in names}
+    deadline = time.monotonic()+15
+    while time.monotonic() < deadline and not all(len(v) == len(expected) for v in histories.values()):
+        for name in names:
+            bright = min(pixels(name)[1]) > 220
+            history = histories[name]
+            if not history or history[-1] != bright:
+                history.append(bright)
+        time.sleep(.1)
+    assert all(v == expected for v in histories.values()), histories
+finally:
+    player.terminate()
+    try: player.wait(timeout=5)
+    except subprocess.TimeoutExpired: player.kill(); player.wait()
+    player_log.close()
+assert list(queue.iterdir()) == [], list(queue.iterdir())
+
+player_log = (Path(os.environ['XDG_RUNTIME_DIR'])/'player-restart.log').open('w')
+player = subprocess.Popen([str(exe),'--reactive',str(fixture)], stdout=subprocess.DEVNULL, stderr=player_log, text=True)
+try:
+    publish(progress, .75)
+    wait_for(lambda: all(all(abs(c-191) < 30 for c in pixels(n)[0]) for n in names))
+    progress.unlink()
+    wait_for(lambda: all(max(pixels(n)[1]) < 20 for n in names))
+    end = time.monotonic()+2.2
+    while time.monotonic() < end:
+        assert player.poll() is None
+        assert all(max(pixels(n)[1]) < 20 for n in names), (n, pixels(n))
+        time.sleep(.1)
+    assert list(queue.iterdir()) == [], list(queue.iterdir())
+finally:
+    player.terminate()
+    try: player.wait(timeout=5)
+    except subprocess.TimeoutExpired: player.kill(); player.wait()
+    player_log.close()
+print('PASS: v2 negative control (when supplied), two-output delivery, malformed retention, deletion, event transitions and no replay')
+PY
