@@ -174,7 +174,16 @@ def wait_for(predicate, seconds=15):
 
 if previous:
     with subprocess.Popen([str(previous),'--reactive',str(fixture)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True) as old:
-        message = old.communicate(timeout=10)[1]
+        try:
+            message = old.communicate(timeout=10)[1]
+        except subprocess.TimeoutExpired as error:
+            old.terminate()
+            try:
+                old.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                old.kill()
+                old.communicate()
+            raise AssertionError('previous player did not exit within 10 seconds') from error
         assert old.returncode == 2 and 'unsupported bindings version' in message, (old.returncode,message)
 
 player_log = (Path(os.environ['XDG_RUNTIME_DIR'])/'player-signals.log').open('w')
@@ -230,7 +239,9 @@ try:
     end = time.monotonic()+2.2
     while time.monotonic() < end:
         assert player.poll() is None
-        assert all(max(pixels(n)[1]) < 20 for n in names), (n, pixels(n))
+        for name in names:
+            sample = pixels(name)
+            assert max(sample[1]) < 20, (name, sample)
         time.sleep(.1)
     assert list(queue.iterdir()) == [], list(queue.iterdir())
 finally:
