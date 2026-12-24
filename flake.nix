@@ -58,8 +58,8 @@
             cargoLock = {
               lockFile = ./Cargo.lock;
               outputHashes = {
-                "wallpaper-bind-0.1.0" = "sha256-cyebIBUO23dPX2ljiLzzh4Dw0dxnW3jJKshAcnni2TM=";
-                "bgsvg-0.1.0" = "sha256-9s+T2F1jwjam2JD7iBUeJvJdZp2NZWVFh2nflatr2Eo=";
+                "wallpaper-bind-0.1.0" = "sha256-x6cc0C4QK6RkMX5vhsMTcRWD9AktJlw6+KG7WtOU9m8=";
+                "bgsvg-0.1.0" = "sha256-4UIstbCt/PGUTKBt1I+5cTIuADZXPzWY2NlWmjQCXM0=";
               };
             };
             nativeBuildInputs = [
