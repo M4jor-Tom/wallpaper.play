@@ -11,7 +11,7 @@ The renderer must run **inside a running wlr-layer-shell Wayland session** (niri
 
 ## Quality gates
 
-On every push, `.github/workflows/verify.yml` installs Nix and runs `make verify` in the dev shell; `.githooks/pre-commit` runs `make check`. Keep slow checks out of Git's push path so the SSH connection doesn't time out. **Add checks to the Makefile, not the workflow.** The hooks enter the dev shell themselves when `rustfmt` is not on `PATH`, so they work from any shell; a new tool goes into `devShells.default` in the same change that calls it.
+On every push, `.github/workflows/verify.yml` installs Nix and runs `make verify` in the dev shell; `.githooks/pre-commit` runs `make check`. Keep slow checks out of Git's push path so the SSH connection doesn't time out. **Add checks to the Makefile, not the workflow.** The hooks enter the dev shell themselves unless they already run in it, so they work from any shell; a new tool goes into `devShells.default` in the same change that calls it.
 
 Every tracked file type has a gate — the table is in `docs/superpowers/specs/2026-12-06-rust-rewrite-design.md` — and a new file type needs one added. Rust lint policy is declarative: levels in `Cargo.toml`'s `[lints]`, thresholds in `clippy.toml` (cognitive complexity 10, 40 lines per function, 4 arguments, nesting 3), and `make check`'s `-D warnings` is what turns them into errors. `unsafe` is forbidden, which is also why no test sets an environment variable — that is `unsafe` since edition 2024 — and the `WALLPAPER_PLAY_SVG` fallback is tested by setting the environment on a child process instead.
 
@@ -31,8 +31,8 @@ What would break it is a dependency that makes `libwayland-client` a *direct* `D
 
 ## Shared mechanisms
 
-- Read the `AGENTS.md` beside the code before touching it: `src/reactive/`,
-  and `noctalia-plugin/` for the plugin and both home-manager modules.
+- Read the nested `AGENTS.md` first: `src/reactive/` (also for
+  `src/reactive.rs`), `noctalia-plugin/` (also for both home-manager modules).
 - `.harnesses/` holds the hooks and the reviewer any harness can use;
   `.claude/` and `.pi/` wire them into Claude Code and pi.
 - `.harnesses/hooks/format.sh <file>` formats a Rust file the way `make check`

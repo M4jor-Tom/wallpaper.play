@@ -116,7 +116,6 @@
           packages = [
             pkgs.clippy
             pkgs.rustfmt
-            pkgs.gnumake
             pkgs.cargo-mutants
             pkgs.nodejs
             pkgs.check-jsonschema
@@ -137,6 +136,9 @@
           ];
           # Don't point Git at a missing hook when entering from another repo.
           shellHook = ''
+            # .githooks/pre-commit re-enters this shell unless it is already in it,
+            # which it tells from here: enter from the root of this checkout.
+            export HARNESS_DEV_SHELL=$(pwd -P)
             if [ -x .githooks/pre-commit ]; then
               git config core.hooksPath .githooks || true
             fi
