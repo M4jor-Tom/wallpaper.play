@@ -12,12 +12,12 @@ surface on the affected outputs, so the two never draw over each other.
 
 | Field | Value |
 | --- | --- |
-| ID | `theta/wl-svg-bg` |
+| ID | `theta/wallpaper-play` |
 | Entries | Service: `takeover` |
 
 ## Requirements
 
-- **`wl-svg-bg`** on `PATH` — the renderer itself, a separate program that this
+- **`wallpaper-play`** on `PATH` — the renderer itself, a separate program that this
   plugin only drives. It is a small Rust program from
   [M4jor-Tom/wallpaper.play](https://github.com/M4jor-Tom/wallpaper.play) that links
   GTK 4, WebKitGTK 6.0 and gtk4-layer-shell. On Arch those are
@@ -32,14 +32,14 @@ surface on the affected outputs, so the two never draw over each other.
 
 ## Usage
 
-1. Install `wl-svg-bg` and enable this plugin.
+1. Install `wallpaper-play` and enable this plugin.
 2. In **Wallpaper file**, pick a static or animated `.svg` (try `examples/aurora.svg`).
 3. The wallpaper starts immediately. noctalia stops drawing its own on every
    connected output, and monitors plugged in later are picked up automatically.
 
 **Hand-made reactive artwork:** choose `name.reactive.svg` for the artist's mappings or `name.reactive.json` for a profile that overrides them. The compound suffix opts into local system readings. Other `.svg` files remain ordinary images. Other `.json` files are rejected. The player never searches for a profile next to an SVG. See the [authoring guide](https://github.com/M4jor-Tom/wallpaper.play/blob/master/docs/reactive-svg.md).
 
-To pick up edits saved to the same path, run `systemctl --user restart wl-svg-bg.service`.
+To pick up edits saved to the same path, run `systemctl --user restart wallpaper-play.service`.
 
 **To turn it off, clear the Wallpaper file field.** That is the off-switch: it
 stops the renderer and gives the outputs back to noctalia. Disabling the plugin
@@ -66,16 +66,16 @@ per-element transforms will cost far more.
 **If the renderer dies**, its unit is restarted automatically
 (`Restart=on-failure`). While it is down the outputs stay released, so the
 screen shows the bare compositor background rather than your old wallpaper. If
-a selection cannot start, the plugin reports the failure and leaves Noctalia drawing. Both launch paths wait for renderer readiness before claiming outputs. If a manual `systemctl restart` fails outside the plugin, see `journalctl --user -u wl-svg-bg.service` and clear the picker to restore the native wallpaper.
+a selection cannot start, the plugin reports the failure and leaves Noctalia drawing. Both launch paths wait for renderer readiness before claiming outputs. If a manual `systemctl restart` fails outside the plugin, see `journalctl --user -u wallpaper-play.service` and clear the picker to restore the native wallpaper.
 
-**Processes spawned.** `systemctl --user start|restart|stop wl-svg-bg.service`,
-and — only when no `wl-svg-bg.service` has been declared, which is every install
+**Processes spawned.** `systemctl --user start|restart|stop wallpaper-play.service`,
+and — only when no `wallpaper-play.service` has been declared, which is every install
 that does not use the project's home-manager module — `systemd-run --user` to
 create a transient unit of the same name. The plugin never writes a unit file
 and never runs `daemon-reload`.
 
-**Files written.** One: `~/.local/state/wl-svg-bg/env`, holding
-`WL_SVG_BG_INPUT="<the path you picked>"`. The renderer reads the wallpaper path from
+**Files written.** One: `~/.local/state/wallpaper-play/env`, holding
+`WALLPAPER_PLAY_INPUT="<the path you picked>"`. The renderer reads the wallpaper path from
 there rather than from a command line, so paths containing spaces survive. The
 plugin compares this file's contents before writing, and only restarts the
 renderer when the path actually changed — which is what keeps a plain

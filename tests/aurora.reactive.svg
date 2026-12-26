@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
   <metadata>
-    <bindings xmlns="urn:wl-svg-bg:bindings:1">
+    <bindings xmlns="urn:wallpaper-play:bindings:1">
       <color name="--accent" source="battery">
         <stop at="0" value="#ff0000"/>
         <stop at="100" value="#00ff00"/>

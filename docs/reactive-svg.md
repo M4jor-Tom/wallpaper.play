@@ -3,12 +3,12 @@
 Start with [Aurora](../tests/aurora.reactive.svg). Open it in a browser to see the turquoise fallback, or play it with battery charge mapped from red to green:
 
 ```sh
-wl-svg-bg --reactive tests/aurora.reactive.svg
-wl-svg-bg --reactive tests/cpu.reactive.json  # use CPU instead, keep RAM
-wl-svg-bg --svg tests/aurora.reactive.svg     # no system readings
+wallpaper-play --reactive tests/aurora.reactive.svg
+wallpaper-play --reactive tests/cpu.reactive.json  # use CPU instead, keep RAM
+wallpaper-play --svg tests/aurora.reactive.svg     # no system readings
 ```
 
-In Noctalia's **Wallpaper file** picker, choose `name.reactive.svg` or `name.reactive.json` to opt in. Other `.svg` files are images. The picker rejects other `.json` files. The CLI's `--reactive` accepts any `.svg` or `.json` filename. No adjacent profile is loaded automatically. Restart the player after edits (`systemctl --user restart wl-svg-bg.service` for Noctalia). Readings update once a second without restarting the wallpaper.
+In Noctalia's **Wallpaper file** picker, choose `name.reactive.svg` or `name.reactive.json` to opt in. Other `.svg` files are images. The picker rejects other `.json` files. The CLI's `--reactive` accepts any `.svg` or `.json` filename. No adjacent profile is loaded automatically. Restart the player after edits (`systemctl --user restart wallpaper-play.service` for Noctalia). Readings update once a second without restarting the wallpaper.
 
 ## Add bindings to your SVG
 
@@ -16,7 +16,7 @@ Add one `bindings` block inside a top-level SVG `metadata` element. Some drawing
 
 ```xml
 <metadata>
-  <bindings xmlns="urn:wl-svg-bg:bindings:1">
+  <bindings xmlns="urn:wallpaper-play:bindings:1">
     <color name="--accent" source="battery">
       <stop at="0" value="#ff0000"/>
       <stop at="100" value="#00ff00"/>

@@ -1,4 +1,4 @@
-id = "theta/wl-svg-bg"
+id = "theta/wallpaper-play"
 name = "Animated SVG Wallpaper"
 version = "0.2.0"
 author = "theta"
@@ -11,9 +11,9 @@ description = "Play static, animated or reactive SVGs as your desktop wallpaper.
 plugin_api = 17
 icon = "image"
 tags = ["wallpaper", "animation", "service"]
-# Everything this plugin spawns. `wl-svg-bg` is the renderer itself; systemd
+# Everything this plugin spawns. `wallpaper-play` is the renderer itself; systemd
 # supplies both systemctl and systemd-run, which manage its unit.
-dependencies = ["wl-svg-bg", "systemd"]
+dependencies = ["wallpaper-play", "systemd"]
 
 [[service]]
 id = "takeover"

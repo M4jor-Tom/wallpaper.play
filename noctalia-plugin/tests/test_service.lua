@@ -1,6 +1,6 @@
 -- Stub host + harness for service.luau. Run: lua noctalia-plugin/tests/test_service.lua
-local SERVICE = "noctalia-plugin/wl-svg-bg/service.luau"
-local ENV = "~/.local/state/wl-svg-bg/env"
+local SERVICE = "noctalia-plugin/wallpaper-play/service.luau"
+local ENV = "~/.local/state/wallpaper-play/env"
 
 -- Stub state, reset per load: `files` is the filesystem readFile/writeFile share,
 -- `exit_code` is what the stubbed runAsync reports back to service.luau.
@@ -114,11 +114,11 @@ local TWO = { { name = "DP-1" }, { name = "HDMI-A-1" } }
 --    and starts (not restarts) the unit.
 local calls = load_service("/tmp/wall.svg", TWO)
 assert(find(calls, "writeFile", ENV), "env file not written")
-assert(find(calls, "writeFile")[3] == 'WL_SVG_BG_INPUT="/tmp/wall.svg"\n', "env body wrong")
+assert(find(calls, "writeFile")[3] == 'WALLPAPER_PLAY_INPUT="/tmp/wall.svg"\n', "env body wrong")
 assert(find(calls, "setWallpaperEnabled", "DP-1")[3] == false, "DP-1 not claimed")
 assert(find(calls, "setWallpaperEnabled", "HDMI-A-1")[3] == false, "HDMI-A-1 not claimed")
 assert(
-    find(calls, "runAsync")[2] == "systemctl --user start wl-svg-bg.service",
+    find(calls, "runAsync")[2] == "systemctl --user start wallpaper-play.service",
     "wrong start command"
 )
 
@@ -152,7 +152,7 @@ for _, c in ipairs(calls) do
     end
 end
 assert(released, "DP-1 not released when the SVG was cleared")
-assert(find(calls, "runAsync", "systemctl --user stop wl-svg-bg.service"), "unit not stopped")
+assert(find(calls, "runAsync", "systemctl --user stop wallpaper-play.service"), "unit not stopped")
 
 -- 4. Changing the SVG restarts the unit with the new path.
 calls = load_service("/tmp/a.svg", TWO)
@@ -162,10 +162,13 @@ noctalia.getConfig = function(key)
     end
 end
 onConfigChanged()
-assert(find(calls, "runAsync", "systemctl --user restart wl-svg-bg.service"), "unit not restarted")
+assert(
+    find(calls, "runAsync", "systemctl --user restart wallpaper-play.service"),
+    "unit not restarted"
+)
 local wrote_b = false
 for _, c in ipairs(calls) do
-    if c[1] == "writeFile" and c[3] == 'WL_SVG_BG_INPUT="/tmp/b.svg"\n' then
+    if c[1] == "writeFile" and c[3] == 'WALLPAPER_PLAY_INPUT="/tmp/b.svg"\n' then
         wrote_b = true
     end
 end
@@ -183,7 +186,7 @@ calls = load_service("/tmp/wall.svg", TWO)
 local before_disable = count(calls, "setWallpaperEnabled")
 onExit(0, "disable")
 assert(
-    find(calls, "runAsync", "systemctl --user stop wl-svg-bg.service"),
+    find(calls, "runAsync", "systemctl --user stop wallpaper-play.service"),
     "disable must stop the unit"
 )
 assert(
@@ -230,21 +233,21 @@ assert(wallpaper(calls, false) == after_stop, "a failed stop must not re-claim t
 --     it declaratively and restarted noctalia. EnvironmentFile shadows the unit's
 --     Environment=, and a `start` on an already-running unit is a no-op, so this
 --     must restart or the change waits for a relogin.
-calls = load_service("/tmp/new.svg", TWO, { env = "WL_SVG_BG_SVG=/tmp/old.svg\n" })
+calls = load_service("/tmp/new.svg", TWO, { env = "WALLPAPER_PLAY_SVG=/tmp/old.svg\n" })
 assert(
-    find(calls, "runAsync", "systemctl --user restart wl-svg-bg.service"),
+    find(calls, "runAsync", "systemctl --user restart wallpaper-play.service"),
     "a changed env file must restart the unit"
 )
 
 -- 12. I1, other half: identical content must NOT restart. This is what keeps a
 --     plain noctalia restart from reloading the wallpaper (verification item 10).
-calls = load_service("/tmp/wall.svg", TWO, { env = 'WL_SVG_BG_INPUT="/tmp/wall.svg"\n' })
+calls = load_service("/tmp/wall.svg", TWO, { env = 'WALLPAPER_PLAY_INPUT="/tmp/wall.svg"\n' })
 assert(
-    find(calls, "runAsync", "systemctl --user start wl-svg-bg.service"),
+    find(calls, "runAsync", "systemctl --user start wallpaper-play.service"),
     "an unchanged env file must start, not restart"
 )
 assert(
-    not find(calls, "runAsync", "systemctl --user restart wl-svg-bg.service"),
+    not find(calls, "runAsync", "systemctl --user restart wallpaper-play.service"),
     "an unchanged env file must not restart the unit"
 )
 
@@ -255,7 +258,10 @@ assert(
 local LATE = {}
 calls = load_service("/tmp/wall.svg", LATE)
 assert(count(calls, "setWallpaperEnabled") == 0, "nothing to claim with no outputs")
-assert(find(calls, "runAsync", "systemctl --user start wl-svg-bg.service"), "unit must still start")
+assert(
+    find(calls, "runAsync", "systemctl --user start wallpaper-play.service"),
+    "unit must still start"
+)
 LATE[1] = { name = "DP-1" }
 onOutputsChanged()
 assert(
@@ -265,19 +271,19 @@ assert(
 assert(find(calls, "setWallpaperEnabled", "DP-1")[3] == false, "DP-1 claimed with the wrong value")
 
 -- 14. No declarative unit — every install that is not home-manager's. `systemctl
---     start` fails because nothing wrote wl-svg-bg.service, so the renderer must
+--     start` fails because nothing wrote wallpaper-play.service, so the renderer must
 --     come up as a transient unit instead of the plugin giving up. The outputs
 --     stay claimed and the user is not notified: this is the healthy Arch path,
 --     not an error.
-local TRANSIENT = "systemd-run --user --collect --unit=wl-svg-bg.service"
+local TRANSIENT = "systemd-run --user --collect --unit=wallpaper-play.service"
     .. " --service-type=notify -p Restart=on-failure -p RestartPreventExitStatus=2"
     .. " -p EnvironmentFile="
     .. "'"
     .. ENV
-    .. "' wl-svg-bg"
+    .. "' wallpaper-play"
 calls = load_service("/tmp/wall.svg", TWO, { no_unit = true })
 assert(
-    find(calls, "runAsync", "systemctl --user start wl-svg-bg.service"),
+    find(calls, "runAsync", "systemctl --user start wallpaper-play.service"),
     "the declarative unit must still be tried first"
 )
 assert(find(calls, "runAsync", TRANSIENT), "must fall back to a transient unit")
@@ -295,7 +301,7 @@ end
 
 -- 16. Renderer genuinely absent: notify once, hand the outputs back, and do not
 --     spawn a transient unit for a binary that is not there.
-calls = load_service("/tmp/wall.svg", TWO, { no_unit = true, missing = "wl-svg-bg" })
+calls = load_service("/tmp/wall.svg", TWO, { no_unit = true, missing = "wallpaper-play" })
 assert(not find(calls, "runAsync", TRANSIENT), "must not spawn a missing binary")
 assert(wallpaper(calls, false) == 0, "a missing renderer must not claim outputs")
 assert(find(calls, "notifyError"), "a missing renderer must be reported")
@@ -305,7 +311,8 @@ for _, transient in ipairs({ false, true }) do
     local path = '/tmp/My \\"wall".reactive.json'
     calls = load_service(path, TWO, { no_unit = transient })
     assert(
-        find(calls, "writeFile")[3] == 'WL_SVG_BG_INPUT="/tmp/My \\\\\\"wall\\".reactive.json"\n',
+        find(calls, "writeFile")[3]
+            == 'WALLPAPER_PLAY_INPUT="/tmp/My \\\\\\"wall\\".reactive.json"\n',
         "systemd path escaping changed"
     )
     assert(wallpaper(calls, false) == 2, "valid profile should claim both outputs")
@@ -349,7 +356,7 @@ end
 onConfigChanged()
 delayed[1]({ exitCode = 0 })
 assert(
-    find(calls, "runAsync", "systemctl --user stop wl-svg-bg.service"),
+    find(calls, "runAsync", "systemctl --user stop wallpaper-play.service"),
     "pending start must be stopped on clear"
 )
 assert(wallpaper(calls, false) == 0, "stale start claimed an output after clear")

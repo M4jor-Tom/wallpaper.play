@@ -7,7 +7,7 @@ use clap::{CommandFactory, Parser, error::ErrorKind};
 #[derive(Parser)]
 #[command(version, about)]
 pub struct Cli {
-    /// Ordinary SVG, without system readings (legacy fallback: `WL_SVG_BG_SVG`).
+    /// Ordinary SVG, without system readings (legacy fallback: `WALLPAPER_PLAY_SVG`).
     #[arg(long)]
     svg: Option<PathBuf>,
     /// Reactive SVG or JSON profile with CSS variable overrides.
@@ -28,10 +28,10 @@ impl Cli {
         if let Some(svg) = self.svg {
             return preflight(svg, plain_svg);
         }
-        if let Some(path) = std::env::var_os("WL_SVG_BG_INPUT") {
+        if let Some(path) = std::env::var_os("WALLPAPER_PLAY_INPUT") {
             return preflight(path.into(), picked_input);
         }
-        let svg = std::env::var_os("WL_SVG_BG_SVG")
+        let svg = std::env::var_os("WALLPAPER_PLAY_SVG")
             .map(PathBuf::from)
             .ok_or_else(|| {
                 Self::command().error(
@@ -110,7 +110,7 @@ mod tests {
             ));
         }
         let path = root.join("aurora.reactive.svg");
-        let args = Cli::parse_from(["wl-svg-bg", "--svg", path.to_str().unwrap()]);
+        let args = Cli::parse_from(["wallpaper-play", "--svg", path.to_str().unwrap()]);
         assert!(matches!(args.prepare().unwrap(), Input::Svg(_)));
         assert!(matches!(
             picked_input("wall.svg".into()).unwrap(),
@@ -126,7 +126,7 @@ mod tests {
         let link = dir.path().join("wallpaper");
         let art = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/aurora.reactive.svg");
         std::os::unix::fs::symlink(art, &link).unwrap();
-        let args = Cli::parse_from(["wl-svg-bg", "--svg", link.to_str().unwrap()]);
+        let args = Cli::parse_from(["wallpaper-play", "--svg", link.to_str().unwrap()]);
         assert!(matches!(args.prepare().unwrap(), Input::Svg(p) if p == link));
     }
 

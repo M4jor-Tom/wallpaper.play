@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 # Every tool below comes from the flake's dev shell, which sets this marker.
-[[ -n ${WL_SVG_BG_DEVSHELL-} ]] || exec nix develop --command ".githooks/${0##*/}" "$@"
+[[ -n ${WALLPAPER_PLAY_DEVSHELL-} ]] || exec nix develop --command ".githooks/${0##*/}" "$@"
 
 tracked() { git ls-files -z -- "$@"; }
 
@@ -24,7 +24,7 @@ deadnix --fail
 tracked '*.json' | xargs -0 -n1 jq empty
 tracked '*.svg' | xargs -0 xmllint --noout
 # The plugin store rejects a thumbnail of any other size.
-file noctalia-plugin/wl-svg-bg/thumbnail.webp | grep -q 960x540
+file noctalia-plugin/wallpaper-play/thumbnail.webp | grep -q 960x540
 shellcheck .githooks/* tests/*.sh
 actionlint
 typos

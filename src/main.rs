@@ -22,7 +22,7 @@ fn main() -> glib::ExitCode {
         input::Cli::parse().prepare().unwrap_or_else(|e| e.exit()),
     ));
     let app = gtk::Application::builder()
-        .application_id("org.bgsvg.Wallpaper")
+        .application_id("org.wallpaper.Play")
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.connect_activate(move |app| {

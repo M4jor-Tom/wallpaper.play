@@ -1,4 +1,4 @@
-# home-manager module: runs wl-svg-bg as a systemd user service.
+# home-manager module: runs wallpaper-play as a systemd user service.
 # noctalia integration lives in noctalia-module.nix, deliberately separate.
 { self }:
 {
@@ -8,15 +8,15 @@
   ...
 }:
 let
-  cfg = config.programs.wl-svg-bg;
+  cfg = config.programs.wallpaper-play;
 in
 {
   # Guard against being imported into a NixOS module set, where
   # systemd.user.services.<name>.Service is a different shape entirely.
   _class = "homeManager";
 
-  options.programs.wl-svg-bg = {
-    enable = lib.mkEnableOption "the wl-svg-bg animated SVG wallpaper";
+  options.programs.wallpaper-play = {
+    enable = lib.mkEnableOption "the wallpaper-play animated SVG wallpaper";
 
     svg = lib.mkOption {
       type = lib.types.nullOr lib.types.path;
@@ -34,9 +34,9 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = self.packages.${pkgs.stdenv.hostPlatform.system}.wl-svg-bg;
-      defaultText = lib.literalExpression "wl-svg-bg.packages.\${system}.wl-svg-bg";
-      description = "The wl-svg-bg package to run.";
+      default = self.packages.${pkgs.stdenv.hostPlatform.system}.wallpaper-play;
+      defaultText = lib.literalExpression "wallpaper-play.packages.\${system}.wallpaper-play";
+      description = "The wallpaper-play package to run.";
     };
 
     pluginManagesLifecycle = lib.mkOption {
@@ -58,14 +58,14 @@ in
       {
         assertion = cfg.pluginManagesLifecycle || cfg.svg != null;
         message = ''
-          programs.wl-svg-bg.svg is required unless the noctalia plugin manages
+          programs.wallpaper-play.svg is required unless the noctalia plugin manages
           the lifecycle. Either set it, or import homeModules.noctalia so the
           plugin's settings picker can supply the SVG at runtime.
         '';
       }
     ];
 
-    systemd.user.services.wl-svg-bg = {
+    systemd.user.services.wallpaper-play = {
       Unit = {
         Description = "Animated SVG wallpaper (WebKitGTK on a layer-shell surface)";
         PartOf = [ config.wayland.systemd.target ];
@@ -73,13 +73,13 @@ in
       };
 
       Service = {
-        # No mode on argv: the picker supplies WL_SVG_BG_INPUT; old configs
-        # and old environment files can still supply WL_SVG_BG_SVG.
-        ExecStart = "${cfg.package}/bin/wl-svg-bg";
+        # No mode on argv: the picker supplies WALLPAPER_PLAY_INPUT; old configs
+        # and old environment files can still supply WALLPAPER_PLAY_SVG.
+        ExecStart = "${cfg.package}/bin/wallpaper-play";
         Type = "notify";
         RestartPreventExitStatus = "2"; # a rejected selection won't improve on retry
-        Environment = lib.optional (cfg.svg != null) "WL_SVG_BG_SVG=${cfg.svg}";
-        EnvironmentFile = "-%h/.local/state/wl-svg-bg/env";
+        Environment = lib.optional (cfg.svg != null) "WALLPAPER_PLAY_SVG=${cfg.svg}";
+        EnvironmentFile = "-%h/.local/state/wallpaper-play/env";
         Restart = "on-failure";
       };
     }

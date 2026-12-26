@@ -4,14 +4,14 @@ use std::{
 };
 
 fn player(args: &[&str], fallback: Option<&Path>) -> std::io::Result<Output> {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_wl-svg-bg"));
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_wallpaper-play"));
     cmd.args(args)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .env_remove("WL_SVG_BG_INPUT")
-        .env_remove("WL_SVG_BG_SVG");
+        .env_remove("WALLPAPER_PLAY_INPUT")
+        .env_remove("WALLPAPER_PLAY_SVG");
     if let Some(path) = fallback {
-        cmd.env("WL_SVG_BG_SVG", path);
+        cmd.env("WALLPAPER_PLAY_SVG", path);
     }
     cmd.output()
 }
@@ -26,12 +26,12 @@ fn removed_project_flag_is_not_a_playback_mode() {
 #[test]
 fn picker_dispatch_is_between_explicit_flags_and_the_legacy_svg_environment() {
     let run = |args: &[&str], input: &str| {
-        let output = Command::new(env!("CARGO_BIN_EXE_wl-svg-bg"))
+        let output = Command::new(env!("CARGO_BIN_EXE_wallpaper-play"))
             .args(args)
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
-            .env("WL_SVG_BG_SVG", "legacy.svg")
-            .env("WL_SVG_BG_INPUT", input)
+            .env("WALLPAPER_PLAY_SVG", "legacy.svg")
+            .env("WALLPAPER_PLAY_INPUT", input)
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(2), "{output:?}");

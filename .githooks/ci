@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 # Every tool below comes from the flake's dev shell, which sets this marker.
-[[ -n ${WL_SVG_BG_DEVSHELL-} ]] || exec nix develop --command ".githooks/${0##*/}" "$@"
+[[ -n ${WALLPAPER_PLAY_DEVSHELL-} ]] || exec nix develop --command ".githooks/${0##*/}" "$@"
 
 .githooks/pre-commit
 # Fail fast even if the package build skips tests.
@@ -11,7 +11,7 @@ cargo test --locked
 cargo metadata --format-version 1 --locked --all-features | jq -e '
   [.packages[].name] as $names |
   ([$names[] | select(. == "wallpaper-bind")] | length == 1) and
-  all($names[]; . != "bgsvg" and (startswith("wallpaper-studio-") | not))'
+  all($names[]; startswith("wallpaper-studio-") | not)'
 lua noctalia-plugin/tests/test_service.lua
 cargo deny check
 # Builds the package in the sandbox, which is where the link-order tripwire

@@ -4,8 +4,8 @@ use roxmltree::{Document, Node, ParsingOptions};
 use std::fs::File;
 type Result<T> = std::result::Result<T, String>;
 const SVG: &str = "http://www.w3.org/2000/svg";
-const V1: &str = "urn:wl-svg-bg:bindings:1";
-const V2: &str = "urn:wl-svg-bg:bindings:2";
+const V1: &str = "urn:wallpaper-play:bindings:1";
+const V2: &str = "urn:wallpaper-play:bindings:2";
 
 pub(super) fn parse_snapshot(
     text: &str,
@@ -78,7 +78,7 @@ fn is_binding_block(node: &Node<'_, '_>) -> bool {
         && node
             .tag_name()
             .namespace()
-            .is_some_and(|ns| ns.starts_with("urn:wl-svg-bg:bindings:"))
+            .is_some_and(|ns| ns.starts_with("urn:wallpaper-play:bindings:"))
 }
 
 fn declarations(

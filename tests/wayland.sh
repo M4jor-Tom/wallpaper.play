@@ -3,7 +3,7 @@
 set -euo pipefail
 if [[ ${1-} != --inside ]]; then
   export WALLPAPER_TEST_DIR
-  WALLPAPER_TEST_DIR=$(mktemp -d /tmp/wl-svg-bg.XXXXXX)
+  WALLPAPER_TEST_DIR=$(mktemp -d /tmp/wallpaper-play.XXXXXX)
   # shellcheck disable=SC2329 # Invoked by the EXIT trap in this branch.
   clean_root() {
     # Private bus activation may mount GVfs or the document portal until D-Bus exits.
@@ -16,10 +16,10 @@ if [[ ${1-} != --inside ]]; then
     echo "Private mount still active; leaving $WALLPAPER_TEST_DIR" >&2
   }
   trap clean_root EXIT
-  probe=$(cargo test --locked --bin wl-svg-bg --no-run --message-format=json | jq -r 'select(.profile.test and .executable) | .executable')
+  probe=$(cargo test --locked --bin wallpaper-play --no-run --message-format=json | jq -r 'select(.profile.test and .executable) | .executable')
   cargo build --locked
   export HOME="$WALLPAPER_TEST_DIR/home" XDG_CONFIG_HOME="$WALLPAPER_TEST_DIR/config" XDG_RUNTIME_DIR="$WALLPAPER_TEST_DIR/run" XDG_CACHE_HOME="$WALLPAPER_TEST_DIR/cache" XDG_DATA_HOME="$WALLPAPER_TEST_DIR/data" XDG_STATE_HOME="$WALLPAPER_TEST_DIR/state"
-  unset WAYLAND_DISPLAY WAYLAND_SOCKET DISPLAY SWAYSOCK I3SOCK NIRI_SOCKET WL_SVG_BG_SVG WL_SVG_BG_INPUT NOTIFY_SOCKET DBUS_SESSION_BUS_ADDRESS
+  unset WAYLAND_DISPLAY WAYLAND_SOCKET DISPLAY SWAYSOCK I3SOCK NIRI_SOCKET WALLPAPER_PLAY_SVG WALLPAPER_PLAY_INPUT NOTIFY_SOCKET DBUS_SESSION_BUS_ADDRESS
   unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
   mkdir -m 700 "$XDG_RUNTIME_DIR" "$HOME"
   dbus-run-session -- bash "$0" --inside "$probe"
@@ -87,13 +87,13 @@ with open(root+'/aurora.signals.schema.json', 'w') as f: f.write(open('tests/aur
 for addr, path, valid in [(root+'/artist', 'tests/aurora.reactive.svg', True),
                           (root+'/custom', 'tests/cpu.reactive.json', True),
                           (root+'/rejected', bad, False),
-                          ('@picker-'+os.path.basename(root), 'noctalia-plugin/wl-svg-bg/examples/aurora.svg', True),
+                          ('@picker-'+os.path.basename(root), 'noctalia-plugin/wallpaper-play/examples/aurora.svg', True),
                           (root+'/invalid', 'tests/unsupported.json', False),
                           (root+'/invalid-v2', invalid_v2, False)]:
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as receiver:
         receiver.bind('\0'+addr[1:] if addr.startswith('@') else addr)
         receiver.settimeout(8)
-        with subprocess.Popen(['target/debug/wl-svg-bg'], env={**os.environ,'NOTIFY_SOCKET':addr,'WL_SVG_BG_INPUT':path}) as child:
+        with subprocess.Popen(['target/debug/wallpaper-play'], env={**os.environ,'NOTIFY_SOCKET':addr,'WALLPAPER_PLAY_INPUT':path}) as child:
             try:
                 if valid:
                     assert receiver.recv(128) == b'READY=1' and child.poll() is None
@@ -109,7 +109,7 @@ PY
 grim "$root/empty.png"
 art="$root/live.reactive.svg"
 cp tests/aurora.reactive.svg "$art"
-WL_SVG_BG_INPUT="$art" target/debug/wl-svg-bg >"$root/player.log" 2>&1 & player=$!
+WALLPAPER_PLAY_INPUT="$art" target/debug/wallpaper-play >"$root/player.log" 2>&1 & player=$!
 painted=false
 for _ in {1..60}; do
   sleep .2; kill -0 "$player"; grim "$root/live.png"
@@ -120,7 +120,7 @@ done
 mv "$root/bad.reactive.svg" "$art"; sleep 2; kill -0 "$player"
 ! grep -q 'missing reactive bindings' "$root/player.log" || exit 1
 kill "$player"; wait "$player" || :; unset player
-if WL_SVG_BG_INPUT="$art" target/debug/wl-svg-bg 2>"$root/restart.log"; then exit 1; fi
+if WALLPAPER_PLAY_INPUT="$art" target/debug/wallpaper-play 2>"$root/restart.log"; then exit 1; fi
 grep -q 'missing reactive bindings' "$root/restart.log"
 echo 'PASS: standalone player, readiness and restart boundary'
 # Verify file-signal delivery on two real layer-shell outputs after the prior player exits.
@@ -128,7 +128,7 @@ python3 - <<'PY'
 import json, os, subprocess, time, uuid
 from pathlib import Path
 root = Path(os.environ['XDG_RUNTIME_DIR']) / 'wallpaper/aurora/v1'
-exe = Path('target/debug/wl-svg-bg').resolve()
+exe = Path('target/debug/wallpaper-play').resolve()
 fixture = Path('tests/aurora-user.reactive.svg').resolve()
 previous = Path(os.environ['WALLPAPER_PREVIOUS_PLAYER']).resolve() if os.environ.get('WALLPAPER_PREVIOUS_PLAYER') else None
 

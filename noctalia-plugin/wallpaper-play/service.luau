@@ -1,8 +1,8 @@
 -- The player owns sampling and rendering. This service owns output takeover
 -- and a single systemd unit, whether declared by Home Manager or transient.
-local BIN = "wl-svg-bg"
+local BIN = "wallpaper-play"
 local UNIT = BIN .. ".service"
-local ENV_DIR = "~/.local/state/wl-svg-bg"
+local ENV_DIR = "~/.local/state/wallpaper-play"
 local ENV_FILE = ENV_DIR .. "/env"
 local TITLE = "Animated SVG wallpaper"
 local owned = {}
@@ -33,7 +33,7 @@ local function writeEnv(path)
         return nil, "Control characters are not supported in wallpaper paths"
     end
     local escaped = path:gsub('([\\"])', "\\%1")
-    local body = 'WL_SVG_BG_INPUT="' .. escaped .. '"\n'
+    local body = 'WALLPAPER_PLAY_INPUT="' .. escaped .. '"\n'
     local previous = noctalia.readFile(ENV_FILE)
     noctalia.mkdirAll(ENV_DIR)
     local ok, err = noctalia.writeFile(ENV_FILE, body)

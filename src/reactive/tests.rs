@@ -122,7 +122,7 @@ fn rejects_ambiguous_documents_and_untrusted_css_before_sampling() {
         ("<range ", "<other/><range "),
         (
             "</bindings>",
-            "</bindings><bindings xmlns='urn:wl-svg-bg:bindings:1'/>",
+            "</bindings><bindings xmlns='urn:wallpaper-play:bindings:1'/>",
         ),
     ] {
         assert!(
@@ -133,7 +133,7 @@ fn rejects_ambiguous_documents_and_untrusted_css_before_sampling() {
     let prefixed = EXAMPLE
         .replace(
             "<bindings xmlns=",
-            "<b:bindings xmlns:b='urn:wl-svg-bg:bindings:1' xmlns=",
+            "<b:bindings xmlns:b='urn:wallpaper-play:bindings:1' xmlns=",
         )
         .replace("</bindings>", "</b:bindings>");
     assert_eq!(xml::parse(&prefixed, None).unwrap().0.len(), 2);

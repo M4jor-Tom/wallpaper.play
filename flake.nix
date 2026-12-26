@@ -1,5 +1,5 @@
 {
-  description = "wl-svg-bg — display an SVG on the Wayland background layer (wlr layer-shell)";
+  description = "wallpaper.play — display an SVG on the Wayland background layer (wlr layer-shell)";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
@@ -41,8 +41,8 @@
       packages = forAll (
         pkgs:
         let
-          wl-svg-bg = pkgs.rustPlatform.buildRustPackage {
-            pname = "wl-svg-bg";
+          wallpaper-play = pkgs.rustPlatform.buildRustPackage {
+            pname = "wallpaper-play";
             inherit ((pkgs.lib.importTOML ./Cargo.toml).package) version;
             # Only the crate, so editing a doc or the plugin does not rebuild
             # the renderer.
@@ -79,7 +79,7 @@
             # the ELF there: fixup then replaces it with a wrapper that links
             # none of this.
             postInstall = ''
-              LD_TRACE_LOADED_OBJECTS=1 $out/bin/wl-svg-bg | awk '
+              LD_TRACE_LOADED_OBJECTS=1 $out/bin/wallpaper-play | awk '
                 /libgtk4-layer-shell/ { shim = NR }
                 /libwayland-client/ { wayland = NR }
                 END { exit !(shim && wayland && shim < wayland) }
@@ -91,16 +91,16 @@
             # The wrapped binary starts at all; `--version` needs no display.
             doInstallCheck = true;
             nativeInstallCheckInputs = [ pkgs.versionCheckHook ];
-            meta.mainProgram = "wl-svg-bg";
+            meta.mainProgram = "wallpaper-play";
           };
-          noctalia-plugin = pkgs.runCommand "wl-svg-bg-noctalia-plugin" { } ''
+          noctalia-plugin = pkgs.runCommand "wallpaper-play-noctalia-plugin" { } ''
             mkdir -p $out
-            cp -r ${./noctalia-plugin/wl-svg-bg} $out/wl-svg-bg
+            cp -r ${./noctalia-plugin/wallpaper-play} $out/wallpaper-play
           '';
         in
         {
-          inherit wl-svg-bg noctalia-plugin;
-          default = wl-svg-bg;
+          inherit wallpaper-play noctalia-plugin;
+          default = wallpaper-play;
         }
       );
 
@@ -111,7 +111,7 @@
 
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
-          inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.wl-svg-bg ];
+          inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.wallpaper-play ];
           # Tools for pre-commit and CI.
           packages = [
             pkgs.clippy
@@ -132,7 +132,7 @@
             pkgs.file
           ];
           # Both scripts re-enter this shell unless they find this set.
-          env.WL_SVG_BG_DEVSHELL = "1";
+          env.WALLPAPER_PLAY_DEVSHELL = "1";
           # Don't point Git at a missing hook when entering from another repo.
           shellHook = ''
             if [ -x .githooks/pre-commit ]; then
@@ -145,7 +145,7 @@
       checks = forAll (pkgs: {
         # `nix flake check` only evaluates `packages`; this makes it build the
         # renderer, which is where its tests and the link-order tripwire run.
-        package = self.packages.${pkgs.stdenv.hostPlatform.system}.wl-svg-bg;
+        package = self.packages.${pkgs.stdenv.hostPlatform.system}.wallpaper-play;
 
         # The unit module alone, with noctalia nowhere in sight.
         home-module =
@@ -154,7 +154,7 @@
               modules = checkStubs pkgs ++ [
                 (import ./home-module.nix { inherit self; })
                 {
-                  programs.wl-svg-bg = {
+                  programs.wallpaper-play = {
                     enable = true;
                     svg = "/tmp/wall.svg";
                   };
@@ -167,15 +167,15 @@
                 inherit (pkgs) lib;
               };
             };
-            unit = evaluated.config.systemd.user.services.wl-svg-bg;
+            unit = evaluated.config.systemd.user.services.wallpaper-play;
           in
           pkgs.runCommand "check-home-module"
             {
               execStart = unit.Service.ExecStart;
               install = builtins.toJSON (unit.Install or { });
               # These two are a cross-component contract with the already-shipped
-              # noctalia-plugin/wl-svg-bg/service.luau, which writes
-              # ~/.local/state/wl-svg-bg/env containing the picker input.
+              # noctalia-plugin/wallpaper-play/service.luau, which writes
+              # ~/.local/state/wallpaper-play/env containing the picker input.
               # Nothing else guards them, and a silent drift here means the
               # settings picker appears to work while changing nothing.
               envFile = unit.Service.EnvironmentFile;
@@ -186,13 +186,13 @@
               echo "Install=$install"
               echo "EnvironmentFile=$envFile"
               echo "Environment=$environment"
-              [ "$execStart" = '${evaluated.config.programs.wl-svg-bg.package}/bin/wl-svg-bg' ] || exit 1
+              [ "$execStart" = '${evaluated.config.programs.wallpaper-play.package}/bin/wallpaper-play' ] || exit 1
               [ '${unit.Service.Type}' = notify ] && [ '${unit.Service.RestartPreventExitStatus}' = 2 ] || exit 1
-              [ "$envFile" = "-%h/.local/state/wl-svg-bg/env" ] || {
+              [ "$envFile" = "-%h/.local/state/wallpaper-play/env" ] || {
                 echo "EnvironmentFile must match the path service.luau writes"; exit 1; }
               case "$environment" in
-                *WL_SVG_BG_SVG=*) ;;
-                *) echo "Environment must seed WL_SVG_BG_SVG as the fallback"; exit 1 ;;
+                *WALLPAPER_PLAY_SVG=*) ;;
+                *) echo "Environment must seed WALLPAPER_PLAY_SVG as the fallback"; exit 1 ;;
               esac
               case "$install" in
                 *WantedBy*graphical-session.target*) ;;
@@ -224,7 +224,7 @@
                 }
                 (import ./noctalia-module.nix { inherit self; })
                 {
-                  programs.wl-svg-bg = {
+                  programs.wallpaper-play = {
                     enable = true;
                     svg = "/tmp/wall.svg";
                   };
@@ -240,8 +240,9 @@
             # without it, the plugin's empty `default = ""` means the unit
             # never starts on first boot. Assert it landed, not just that the
             # module evaluated.
-            seededSvg = evaluated.config.programs.noctalia.settings.plugin_settings."theta/wl-svg-bg".svg or "";
-            unit = evaluated.config.systemd.user.services.wl-svg-bg;
+            seededSvg =
+              evaluated.config.programs.noctalia.settings.plugin_settings."theta/wallpaper-play".svg or "";
+            unit = evaluated.config.systemd.user.services.wallpaper-play;
           in
           pkgs.runCommand "check-noctalia-module"
             {
@@ -262,26 +263,26 @@
               echo "install=$install"
               echo "seededSvg=$seededSvg"
               [ -n "$seededSvg" ] || {
-                echo "plugin_settings.\"theta/wl-svg-bg\".svg must be seeded and non-empty"; exit 1; }
+                echo "plugin_settings.\"theta/wallpaper-play\".svg must be seeded and non-empty"; exit 1; }
               case "$enabled" in
-                *theta/wl-svg-bg*) ;;
+                *theta/wallpaper-play*) ;;
                 *) echo "plugin id not enabled"; exit 1 ;;
               esac
-              for want in official community wl-svg-bg; do
+              for want in official community wallpaper-play; do
                 case "$source" in
                   *"\"$want\""*) ;;
                   *) echo "plugin source '$want' missing"; exit 1 ;;
                 esac
               done
               case "$source" in
-                *wl-svg-bg-noctalia-plugin*) ;;
+                *wallpaper-play-noctalia-plugin*) ;;
                 *) echo "path source location does not point at the plugin derivation"; exit 1 ;;
               esac
               case "$install" in
                 *WantedBy*) echo "Install.WantedBy must be absent when the plugin owns the lifecycle"; exit 1 ;;
                 *) ;;
               esac
-              case "$execStart" in */bin/wl-svg-bg) ;; *) exit 1 ;; esac
+              case "$execStart" in */bin/wallpaper-play) ;; *) exit 1 ;; esac
               touch $out
             '';
 
@@ -300,7 +301,7 @@
                   };
                 }
                 (import ./noctalia-module.nix { inherit self; })
-                { programs.wl-svg-bg.enable = true; }
+                { programs.wallpaper-play.enable = true; }
               ];
               specialArgs = {
                 inherit pkgs;
@@ -312,14 +313,14 @@
             unguarded = pkgs.lib.evalModules {
               modules = checkStubs pkgs ++ [
                 (import ./home-module.nix { inherit self; })
-                { programs.wl-svg-bg.enable = true; }
+                { programs.wallpaper-play.enable = true; }
               ];
               specialArgs = {
                 inherit pkgs;
                 inherit (pkgs) lib;
               };
             };
-            unit = evaluated.config.systemd.user.services.wl-svg-bg;
+            unit = evaluated.config.systemd.user.services.wallpaper-play;
           in
           pkgs.runCommand "check-noctalia-module-no-svg"
             {
@@ -338,7 +339,7 @@
               echo "install=$install"
               echo "guardFires=$guardFires"
               case "$pluginSettings" in
-                *theta/wl-svg-bg*)
+                *theta/wallpaper-play*)
                   echo "nothing was pinned, so nothing may be seeded — a seed here fights the picker"; exit 1 ;;
                 *) ;;
               esac
@@ -349,10 +350,10 @@
                 *) ;;
               esac
               case "$enabled" in
-                *theta/wl-svg-bg*) ;;
+                *theta/wallpaper-play*) ;;
                 *) echo "plugin id must still be enabled without a pinned SVG"; exit 1 ;;
               esac
-              case "$execStart" in */bin/wl-svg-bg) ;; *) exit 1 ;; esac
+              case "$execStart" in */bin/wallpaper-play) ;; *) exit 1 ;; esac
               [ "$guardFires" = "true" ] || {
                 echo "home-module must assert when enabled with no SVG and no plugin"; exit 1; }
               touch $out

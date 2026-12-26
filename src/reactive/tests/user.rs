@@ -17,7 +17,7 @@ fn inline() -> String {
 fn user_css_preserves_false_bounds_enum_absence_and_repeat_pulses() {
     let schema = r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"urn:wallpaper:test:signals:1","$defs":{"flag":{"x-kind":"data","type":"boolean"},"mode":{"x-kind":"data","type":"string","enum":["off","on"]},"amount":{"x-kind":"data","type":"number","minimum":10,"maximum":20},"pulse":{"x-kind":"event","type":"null"}}}"#;
     let svg = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg"><metadata><bindings xmlns="urn:wl-svg-bg:bindings:2"><schema>{schema}</schema><range name="--false" source="user.flag" min="0" max="1"/><range name="--same-a" source="user.pulse" min="0" max="1"/><range name="--same-b" source="user.pulse" min="0" max="1"/><range name="--mode" source="user.mode" min="0" max="1"/><range name="--amount" source="user.amount" min="0" max="1"/></bindings></metadata></svg>"#
+        r#"<svg xmlns="http://www.w3.org/2000/svg"><metadata><bindings xmlns="urn:wallpaper-play:bindings:2"><schema>{schema}</schema><range name="--false" source="user.flag" min="0" max="1"/><range name="--same-a" source="user.pulse" min="0" max="1"/><range name="--same-b" source="user.pulse" min="0" max="1"/><range name="--mode" source="user.mode" min="0" max="1"/><range name="--amount" source="user.amount" min="0" max="1"/></bindings></metadata></svg>"#
     );
     let (bindings, _) = xml::parse(&svg, None).unwrap();
     let samples = Samples::default();
@@ -169,12 +169,12 @@ fn v2_contract_rejects_bad_namespaces_duplicates_and_undeclared_signals() {
         "../aurora.signals.schema.json",
     );
     assert!(xml::parse(&redirected, Some(&fs::File::open(private.path()).unwrap())).is_err());
-    let duplicate = inline().replace("</metadata>", "<bindings xmlns=\"urn:wl-svg-bg:bindings:2\" schema=\"aurora.signals.schema.json\"/></metadata>");
+    let duplicate = inline().replace("</metadata>", "<bindings xmlns=\"urn:wallpaper-play:bindings:2\" schema=\"aurora.signals.schema.json\"/></metadata>");
     assert!(xml::parse(&duplicate, None).is_err());
     let wrong = inline()
         .replace(
-            "xmlns=\"urn:wl-svg-bg:bindings:2\"",
-            "xmlns=\"urn:wl-svg-bg:bindings:2\" xmlns:x=\"urn:wrong\"",
+            "xmlns=\"urn:wallpaper-play:bindings:2\"",
+            "xmlns=\"urn:wallpaper-play:bindings:2\" xmlns:x=\"urn:wrong\"",
         )
         .replace("<schema>", "<x:schema>")
         .replace("</schema>", "</x:schema>");
