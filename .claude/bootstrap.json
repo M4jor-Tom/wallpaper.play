@@ -1,0 +1,17 @@
+{
+  "base": "master",
+  "ci": "none",
+  "formatter": "rustfmt",
+  "reviewer": {
+    "focus": "untrusted SVG, CSS and signal input that reaches WebKit",
+    "name": "reactive",
+    "paths": [
+      "src/reactive.rs",
+      "src/reactive/**"
+    ]
+  },
+  "rules": [],
+  "stack": "rust",
+  "stop_hook": true,
+  "threshold": 80
+}

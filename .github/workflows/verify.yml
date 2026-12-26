@@ -1,4 +1,4 @@
-name: CI
+name: verify
 
 # ponytail: push only, so a branch with an open pull request is not built
 # twice. Add `pull_request` when the first one arrives from a fork.
@@ -8,11 +8,12 @@ permissions:
   contents: read
 
 jobs:
-  hooks:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Mutation testing diffs the branch against origin/master.
+          fetch-depth: 0
       - uses: cachix/install-nix-action@v32
-      # ponytail: no cache, so every run compiles the GTK bindings three times
-      # (clippy, tests, sandbox). Add one when the run time starts to hurt.
-      - run: .githooks/ci
+      - run: nix develop --command make verify

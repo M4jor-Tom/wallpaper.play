@@ -112,10 +112,14 @@
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
           inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.wallpaper-play ];
-          # Tools for pre-commit and CI.
+          # What `make verify` and the hooks call.
           packages = [
             pkgs.clippy
             pkgs.rustfmt
+            pkgs.gnumake
+            pkgs.cargo-mutants
+            pkgs.nodejs
+            pkgs.check-jsonschema
             pkgs.cargo-deny
             pkgs.taplo
             pkgs.typos
@@ -131,8 +135,6 @@
             pkgs.libxml2
             pkgs.file
           ];
-          # Both scripts re-enter this shell unless they find this set.
-          env.WALLPAPER_PLAY_DEVSHELL = "1";
           # Don't point Git at a missing hook when entering from another repo.
           shellHook = ''
             if [ -x .githooks/pre-commit ]; then
