@@ -16,6 +16,7 @@ pub(super) struct Inputs {
     events: BTreeMap<String, (String, f64)>,
     delivered: BTreeSet<String>,
     gaps: BTreeSet<String>,
+    invalid_data: BTreeSet<String>,
 }
 
 impl Inputs {
@@ -33,11 +34,16 @@ impl Inputs {
             events: BTreeMap::new(),
             delivered: BTreeSet::new(),
             gaps: BTreeSet::new(),
+            invalid_data: BTreeSet::new(),
         })
     }
 
     pub(super) fn retain(&mut self, keys: &BTreeSet<String>) {
-        self.contract.signals.retain(|key, _| keys.contains(key));
+        // One player owns the whole event namespace, even if a profile
+        // replaced the last binding to a queue.
+        self.contract
+            .signals
+            .retain(|key, signal| signal.kind == Kind::Event || keys.contains(key));
         self.values.retain(|key, _| keys.contains(key));
     }
 
@@ -51,9 +57,6 @@ impl Inputs {
             }
         }
         let mut values = self.values.clone();
-        for key in &self.gaps {
-            values.remove(key);
-        }
         values.extend(
             self.events
                 .iter()
@@ -77,8 +80,13 @@ impl Inputs {
             Ok(None) => {
                 self.values.remove(key);
             }
-            Err(error) => eprintln!("reactive data {key}: {error}"),
+            Err(error) if self.invalid_data.insert(key.into()) => {
+                eprintln!("reactive data {key}: {error}");
+                return;
+            }
+            Err(_) => return,
         }
+        self.invalid_data.remove(key);
     }
 
     fn sample_event(&mut self, key: &str) {
@@ -95,9 +103,7 @@ impl Inputs {
                     self.remove_event(key, &file);
                 }
             },
-            Ok(None) => {
-                self.values.remove(key);
-            }
+            Ok(None) => {}
             Err(error) => eprintln!("reactive event {key}: {error}"),
         }
     }

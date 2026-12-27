@@ -5,6 +5,12 @@ use super::contract::{Contract, Kind};
 use rustix::fs::{AtFlags, Dir, Mode, OFlags, ResolveFlags, mkdirat, openat2, unlinkat};
 use std::{collections::BTreeMap, fs::File, io, os::unix::fs::MetadataExt, path::Path};
 
+// Reject special files after opening without blocking on a FIFO or acquiring a tty.
+pub(super) const READ_FLAGS: OFlags = OFlags::RDONLY
+    .union(OFlags::CLOEXEC)
+    .union(OFlags::NONBLOCK)
+    .union(OFlags::NOCTTY);
+
 pub(super) fn sibling(dir: &File, name: &str) -> io::Result<String> {
     if name.contains('/') || name.contains('\0') || !name.ends_with(".signals.schema.json") {
         return Err(io::Error::other("expected a *.signals.schema.json sibling"));
@@ -12,7 +18,7 @@ pub(super) fn sibling(dir: &File, name: &str) -> io::Result<String> {
     let fd = openat2(
         dir,
         name,
-        OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY,
+        READ_FLAGS,
         Mode::empty(),
         ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
     )?;
@@ -22,7 +28,6 @@ pub(super) fn sibling(dir: &File, name: &str) -> io::Result<String> {
 pub(super) struct Store {
     data: File,
     events: BTreeMap<String, File>,
-    signals: BTreeMap<String, Kind>,
 }
 
 impl Store {
@@ -31,39 +36,32 @@ impl Store {
             return Err(io::Error::other("runtime path must be absolute"));
         }
         let runtime = open_root(root)?;
-        private(&runtime)?;
+        check_directory(&runtime, 0o077)?;
         let wallpaper = child(&runtime, "wallpaper")?;
         let id = child(&wallpaper, &contract.id)?;
         let version = child(&id, &format!("v{}", contract.version))?;
         let data = child(&version, "data")?;
         let event_root = child(&version, "events")?;
-        let signals = contract
-            .signals
-            .iter()
-            .map(|(key, signal)| (key.clone(), signal.kind))
-            .collect();
         let events = contract
             .signals
             .iter()
             .filter(|(_, signal)| signal.kind == Kind::Event)
             .map(|(key, _)| Ok((key.clone(), child(&event_root, key)?)))
             .collect::<io::Result<_>>()?;
-        Ok(Self {
-            data,
-            events,
-            signals,
-        })
+        Ok(Self { data, events })
     }
 
     pub(super) fn data(&self, key: &str) -> io::Result<Option<String>> {
-        self.value(key, Kind::Data)
+        match open_read(&self.data, &format!("{key}.json"), 64 << 10) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            result => result.map(Some),
+        }
     }
 
     pub(super) fn event(&self, key: &str) -> io::Result<Option<(String, String)>> {
         let events = self
             .events
             .get(key)
-            .filter(|_| self.signals.get(key) == Some(&Kind::Event))
             .ok_or_else(|| io::Error::other("unknown event signal"))?;
         next_event(self, key, events)
     }
@@ -79,7 +77,7 @@ impl Store {
         let fd = openat2(
             parent,
             file,
-            OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY,
+            READ_FLAGS,
             Mode::empty(),
             ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
         )?;
@@ -87,16 +85,6 @@ impl Store {
             return Err(io::Error::other("not a regular event file"));
         }
         Ok(unlinkat(parent, file, AtFlags::empty())?)
-    }
-
-    fn value(&self, key: &str, kind: Kind) -> io::Result<Option<String>> {
-        if self.signals.get(key) != Some(&kind) {
-            return Err(io::Error::other("unknown data signal"));
-        }
-        match open_read(&self.data, &format!("{key}.json"), 64 << 10) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            result => result.map(Some),
-        }
     }
 }
 
@@ -117,7 +105,9 @@ fn child(parent: &File, name: &str) -> io::Result<File> {
         Err(error) => return Err(error.into()),
     }
     let file = open_directory(parent, name)?;
-    private(&file)?;
+    // The runtime root already excludes other users. A publisher may have
+    // created descendants with umask 022; never accept shared writers.
+    check_directory(&file, 0o022)?;
     Ok(file)
 }
 
@@ -131,12 +121,9 @@ fn open_directory(parent: &File, name: impl rustix::path::Arg) -> io::Result<Fil
     )?))
 }
 
-fn private(file: &File) -> io::Result<()> {
+fn check_directory(file: &File, forbidden: u32) -> io::Result<()> {
     let metadata = file.metadata()?;
-    if !metadata.is_dir()
-        || metadata.uid() != rustix::process::geteuid().as_raw()
-        || metadata.mode() & 0o077 != 0
-    {
+    if metadata.uid() != rustix::process::geteuid().as_raw() || metadata.mode() & forbidden != 0 {
         return Err(io::Error::other("runtime directory is not private"));
     }
     Ok(())
@@ -146,7 +133,7 @@ fn open_read(parent: &File, name: &str, limit: u64) -> io::Result<String> {
     let fd = openat2(
         parent,
         name,
-        OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY,
+        READ_FLAGS,
         Mode::empty(),
         ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
     )?;

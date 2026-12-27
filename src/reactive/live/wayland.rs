@@ -56,6 +56,7 @@ fn connector(view: &WebView) -> glib::GString {
 
 async fn paint(app: &gtk::Application, feed: &Live) {
     let first = views(app, 1).await.remove(0);
+    assert!(!first.can_target());
     let settings = WebViewExt::settings(&first).unwrap();
     assert!(!settings.enables_javascript());
     assert!(!settings.enables_javascript_markup());
@@ -134,6 +135,23 @@ async fn clocks(view: &WebView, feed: &Live) {
         .await
         .unwrap();
     assert!(reset.to_boolean());
+}
+
+#[test]
+#[ignore = "tests/wayland.sh checks that a dead WebKit process exits with status 1"]
+fn web_process_death_fails_the_player() {
+    private_session();
+    let app = application();
+    let html = crate::page::html(Path::new("tests/aurora.reactive.svg"));
+    surface::cover_monitors(&app, Content::File(html));
+    glib::MainContext::default().block_on(async {
+        let plain = views(&app, 1).await.remove(0);
+        assert!(!plain.can_target());
+        loaded(&plain).await;
+        plain.terminate_web_process();
+        glib::timeout_future(Duration::from_secs(5)).await;
+        unreachable!("player stayed up with a dead web process");
+    });
 }
 
 #[test]

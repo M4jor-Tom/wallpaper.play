@@ -44,9 +44,6 @@ pub(super) fn normalization(
         "null" if kind == super::Kind::Event => Normalize::Event,
         _ => return Err(format!("{name}: unsupported signal type")),
     };
-    if kind == super::Kind::Data && matches!(normalized, Normalize::Event) {
-        return Err(format!("{name}: x-kind does not match scalar type"));
-    }
     Ok(normalized)
 }
 
@@ -86,34 +83,60 @@ pub(super) fn valid_version(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && s.as_bytes()[0] != b'0'
 }
 
-fn check_reference(key: &str, value: &Value, root: bool) -> Result<(), String> {
-    if matches!(key, "$ref" | "$dynamicRef")
-        && value
-            .as_str()
-            .is_some_and(|reference| !reference.starts_with('#'))
-    {
-        return Err("signal contract: external references are forbidden".into());
+// Scalar signals can share constraints but never need recursive schemas.
+// Resolve leaves first, without following a chain on the process stack.
+pub(super) fn check_refs(schema: &Value) -> Result<(), String> {
+    let defs = schema["$defs"]
+        .as_object()
+        .ok_or("expected a $defs object")?;
+    for (key, value) in schema.as_object().ok_or("expected a schema object")? {
+        if key != "$id" && key != "$defs" {
+            references(key, value, defs, &mut Vec::new())?;
+        }
     }
-    if key == "$id" && !root {
-        return Err("signal contract: nested resource IDs are forbidden".into());
+    let mut pending = std::collections::BTreeMap::new();
+    for (name, entry) in defs {
+        references(name, entry, defs, pending.entry(name.as_str()).or_default())?;
     }
-    Ok(())
+    for _ in 0..=32 {
+        let ready: Vec<_> = pending
+            .iter()
+            .filter(|(_, refs)| refs.iter().all(|target| !pending.contains_key(target)))
+            .map(|(&name, _)| name)
+            .collect();
+        for name in ready {
+            pending.remove(name);
+        }
+        if pending.is_empty() {
+            return Ok(());
+        }
+    }
+    Err("signal contract: cyclic or excessively deep references".into())
 }
 
-pub(super) fn reject_refs(value: &Value, root: bool) -> Result<(), String> {
-    match value {
-        Value::Object(map) => {
-            for (key, value) in map {
-                check_reference(key, value, root)?;
-                reject_refs(value, false)?;
-            }
-        }
-        Value::Array(values) => {
-            for value in values {
-                reject_refs(value, false)?;
-            }
+fn references<'a>(
+    key: &str,
+    value: &'a Value,
+    defs: &serde_json::Map<String, Value>,
+    refs: &mut Vec<&'a str>,
+) -> Result<(), String> {
+    match key {
+        "$id" => return Err("signal contract: nested resource IDs are forbidden".into()),
+        "$ref" | "$dynamicRef" => {
+            let target = value
+                .as_str()
+                .and_then(|s| s.strip_prefix("#/$defs/"))
+                .filter(|s| defs.contains_key(*s))
+                .ok_or("expected a local signal reference")?;
+            refs.push(target);
         }
         _ => {}
     }
-    Ok(())
+    match value {
+        Value::Object(map) => map
+            .iter()
+            .try_for_each(|(k, v)| references(k, v, defs, refs)),
+        Value::Array(items) => items.iter().try_for_each(|v| references("", v, defs, refs)),
+        _ => Ok(()),
+    }
 }

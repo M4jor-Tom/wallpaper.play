@@ -17,10 +17,21 @@ fn player(args: &[&str], fallback: Option<&Path>) -> std::io::Result<Output> {
 }
 
 #[test]
-fn removed_project_flag_is_not_a_playback_mode() {
-    let out = player(&["--project", "tests/unsupported.json"], None).unwrap();
+fn empty_or_unreadable_images_fail_before_gtk() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("empty.svg");
+    fs::write(&path, "").unwrap();
+    let out = player(&["--svg", path.to_str().unwrap()], None).unwrap();
     assert_eq!(out.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("unexpected argument '--project'"));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("empty SVG"));
+    fs::write(&path, "<svg/>").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::File::open(&path).is_err() {
+        let out = player(&[], Some(&path)).unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("Permission denied"));
+    }
 }
 
 #[test]

@@ -17,12 +17,12 @@ if [[ ${1-} != --inside ]]; then
   }
   trap clean_root EXIT
   probe=$(cargo test --locked --bin wallpaper-play --no-run --message-format=json | jq -r 'select(.profile.test and .executable) | .executable')
-  cargo build --locked
+  exe=$(cargo build --locked --bin wallpaper-play --message-format=json | jq -r 'select(.target.name=="wallpaper-play" and .executable) | .executable')
   export HOME="$WALLPAPER_TEST_DIR/home" XDG_CONFIG_HOME="$WALLPAPER_TEST_DIR/config" XDG_RUNTIME_DIR="$WALLPAPER_TEST_DIR/run" XDG_CACHE_HOME="$WALLPAPER_TEST_DIR/cache" XDG_DATA_HOME="$WALLPAPER_TEST_DIR/data" XDG_STATE_HOME="$WALLPAPER_TEST_DIR/state"
   unset WAYLAND_DISPLAY WAYLAND_SOCKET DISPLAY SWAYSOCK I3SOCK NIRI_SOCKET WALLPAPER_PLAY_SVG WALLPAPER_PLAY_INPUT NOTIFY_SOCKET DBUS_SESSION_BUS_ADDRESS
   unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
   mkdir -m 700 "$XDG_RUNTIME_DIR" "$HOME"
-  dbus-run-session -- bash "$0" --inside "$probe"
+  dbus-run-session -- bash "$0" --inside "$probe" "$exe"
   exit
 fi
 root=${WALLPAPER_TEST_DIR:?}
@@ -38,6 +38,11 @@ for _ in {1..100}; do
   sleep .1
 done
 : "${SWAYSOCK:?headless compositor did not start}" "${WAYLAND_DISPLAY:?no private display}"
+status=0
+"$2" --ignored --exact reactive::live::wayland::web_process_death_fails_the_player --nocapture 2>"$root/death.log" || status=$?
+if [[ $status != 1 ]] || ! grep -q 'WebKit web process terminated' "$root/death.log"; then
+  tail -20 "$root/death.log" >&2; exit 1
+fi
 "$2" --ignored --exact reactive::live::wayland::changes_css_without_reloading --nocapture
 python3 - "$2" <<'PY'
 import http.server, os, subprocess, sys, threading
@@ -70,13 +75,13 @@ with http.server.HTTPServer(('127.0.0.1',0),Recorder) as server:
     server.shutdown()
 assert hits == {'/control/image.svg','/control/import.css','/control/navigate'}, hits
 for label, level in [('control',255),('restricted',0)]:
-    markers = [pixel(label,x) for x in (1/6,1/2,5/6)]
-    assert markers == [(level,)*3]*3, (label, markers)
+    markers = [pixel(label,x) for x in (1/8,3/8,5/8,7/8)]
+    assert markers == [(level,)*3]*3 + [(255,)*3], (label, markers)
 print('PASS: reactive pixels, hotplug, clocks and script, event, file, network and navigation controls')
 PY
 # A private datagram receiver plays systemd's side of Type=notify. No user bus.
-python3 - <<'PY'
-import os, socket, subprocess
+python3 - "$3" <<'PY'
+import os, socket, subprocess, sys
 root = os.environ['WALLPAPER_TEST_DIR']
 bad = root+'/bad.reactive.svg'
 invalid_v2 = root+'/invalid-v2.reactive.svg'
@@ -93,7 +98,7 @@ for addr, path, valid in [(root+'/artist', 'tests/aurora.reactive.svg', True),
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as receiver:
         receiver.bind('\0'+addr[1:] if addr.startswith('@') else addr)
         receiver.settimeout(8)
-        with subprocess.Popen(['target/debug/wallpaper-play'], env={**os.environ,'NOTIFY_SOCKET':addr,'WALLPAPER_PLAY_INPUT':path}) as child:
+        with subprocess.Popen([sys.argv[1]], env={**os.environ,'NOTIFY_SOCKET':addr,'WALLPAPER_PLAY_INPUT':path}) as child:
             try:
                 if valid:
                     assert receiver.recv(128) == b'READY=1' and child.poll() is None
@@ -109,7 +114,7 @@ PY
 grim "$root/empty.png"
 art="$root/live.reactive.svg"
 cp tests/aurora.reactive.svg "$art"
-WALLPAPER_PLAY_INPUT="$art" target/debug/wallpaper-play >"$root/player.log" 2>&1 & player=$!
+WALLPAPER_PLAY_INPUT="$art" "$3" >"$root/player.log" 2>&1 & player=$!
 painted=false
 for _ in {1..60}; do
   sleep .2; kill -0 "$player"; grim "$root/live.png"
@@ -120,17 +125,16 @@ done
 mv "$root/bad.reactive.svg" "$art"; sleep 2; kill -0 "$player"
 ! grep -q 'missing reactive bindings' "$root/player.log" || exit 1
 kill "$player"; wait "$player" || :; unset player
-if WALLPAPER_PLAY_INPUT="$art" target/debug/wallpaper-play 2>"$root/restart.log"; then exit 1; fi
+if WALLPAPER_PLAY_INPUT="$art" "$3" 2>"$root/restart.log"; then exit 1; fi
 grep -q 'missing reactive bindings' "$root/restart.log"
 echo 'PASS: standalone player, readiness and restart boundary'
 # Verify file-signal delivery on two real layer-shell outputs after the prior player exits.
-python3 - <<'PY'
-import json, os, subprocess, time, uuid
+python3 - "$3" <<'PY'
+import json, os, subprocess, sys, time, uuid
 from pathlib import Path
 root = Path(os.environ['XDG_RUNTIME_DIR']) / 'wallpaper/aurora/v1'
-exe = Path('target/debug/wallpaper-play').resolve()
+exe = sys.argv[1]
 fixture = Path('tests/aurora-user.reactive.svg').resolve()
-previous = Path(os.environ['WALLPAPER_PREVIOUS_PLAYER']).resolve() if os.environ.get('WALLPAPER_PREVIOUS_PLAYER') else None
 
 def outputs():
     return [o['name'] for o in json.loads(subprocess.check_output(['swaymsg','-t','get_outputs','-r'])) if o['active']]
@@ -153,20 +157,6 @@ def wait_for(predicate, seconds=15):
         time.sleep(.1)
     raise AssertionError(('timed out waiting for dual-output signal transition', json.loads(subprocess.check_output(['swaymsg','-t','get_outputs','-r'])), {n: pixels(n) for n in outputs()}, list(root.rglob('*')), player.poll(), (Path(os.environ['XDG_RUNTIME_DIR'])/'player-signals.log').read_text()))
 
-if previous:
-    with subprocess.Popen([str(previous),'--reactive',str(fixture)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True) as old:
-        try:
-            message = old.communicate(timeout=10)[1]
-        except subprocess.TimeoutExpired as error:
-            old.terminate()
-            try:
-                old.communicate(timeout=5)
-            except subprocess.TimeoutExpired:
-                old.kill()
-                old.communicate()
-            raise AssertionError('previous player did not exit within 10 seconds') from error
-        assert old.returncode == 2 and 'unsupported bindings version' in message, (old.returncode,message)
-
 player_log = (Path(os.environ['XDG_RUNTIME_DIR'])/'player-signals.log').open('w')
 player = subprocess.Popen([str(exe),'--reactive',str(fixture)], stdout=subprocess.DEVNULL, stderr=player_log, text=True)
 try:
@@ -185,8 +175,9 @@ try:
     publish(progress, 0.75)
     wait_for(lambda: all(all(abs(c-191) < 30 for c in pixels(n)[0]) for n in names))
     publish(progress, 'oops')
-    time.sleep(2.2)
+    time.sleep(3.2)
     assert all(all(abs(c-191) < 30 for c in pixels(n)[0]) for n in names)
+    assert Path(player_log.name).read_text().count('reactive data build_progress:') == 1
     progress.unlink()
     wait_for(lambda: all(max(pixels(n)[0]) < 20 for n in names))
 
@@ -230,5 +221,5 @@ finally:
     try: player.wait(timeout=5)
     except subprocess.TimeoutExpired: player.kill(); player.wait()
     player_log.close()
-print('PASS: v2 negative control (when supplied), two-output delivery, malformed retention, deletion, event transitions and no replay')
+print('PASS: v2 two-output delivery, malformed retention, deletion, event transitions and no replay')
 PY

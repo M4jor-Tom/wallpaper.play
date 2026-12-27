@@ -49,6 +49,28 @@ fn scalar_contracts_and_offline_references() {
 }
 
 #[test]
+fn signal_references_must_be_acyclic() {
+    for defs in [
+        r##""a":{"x-kind":"data","type":"boolean","$ref":"#/$defs/a"}"##,
+        r##""a":{"x-kind":"data","type":"boolean","$ref":"#/$defs/b"},"b":{"x-kind":"data","type":"boolean","allOf":[{"$ref":"#/$defs/a"}]}"##,
+    ] {
+        assert!(super::Contract::parse(&contract(defs)).is_err());
+    }
+}
+
+#[test]
+fn references_must_name_a_signal_and_fit_the_hop_limit() {
+    let mut schema = serde_json::json!({"$defs":{"s0":{"type":"boolean"}}});
+    schema["$ref"] = "#/$defs/missing".into();
+    assert!(super::schema::check_refs(&schema).is_err());
+    schema["$ref"] = "#/$defs/s0".into();
+    for i in 1..=33 {
+        schema["$defs"][format!("s{i}")] = serde_json::json!({"$ref":format!("#/$defs/s{}", i-1)});
+        assert_eq!(super::schema::check_refs(&schema).is_ok(), i <= 32);
+    }
+}
+
+#[test]
 fn boolean_events_are_present_and_map_false_to_zero() {
     let c = super::Contract::parse(&contract(r#""pulse":{"x-kind":"event","type":"boolean"}"#))
         .unwrap();

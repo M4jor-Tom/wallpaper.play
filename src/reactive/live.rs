@@ -3,7 +3,7 @@
 mod wayland;
 
 use super::{Artwork, stylesheet};
-use gtk::{glib, prelude::*};
+use gtk::glib;
 use std::{cell::RefCell, rc::Rc};
 use wallpaper_bind::{Sampler, Samples};
 use webkit6::{
@@ -101,7 +101,7 @@ impl Live {
             .settings(&settings)
             .network_session(&session)
             .user_content_manager(&self.manager)
-            .default_content_security_policy("default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
+            .default_content_security_policy("default-src 'none'; img-src data:; font-src data:; script-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
             .build();
         restrict(&view);
         view.load_bytes(&self.art.svg, Some("image/svg+xml"), Some("UTF-8"), None);
@@ -110,7 +110,6 @@ impl Live {
 }
 
 fn restrict(view: &WebView) {
-    view.set_can_target(false);
     view.connect_permission_request(|_, request| {
         request.deny();
         true

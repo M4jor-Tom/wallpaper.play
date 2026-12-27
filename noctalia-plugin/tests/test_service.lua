@@ -40,12 +40,14 @@ local function load_service(svg, outputs, opts)
         expandPath = function(p)
             return p
         end,
-        log = function() end,
         readFile = function(path)
             return files[path]
         end,
         writeFile = function(path, data)
             record("writeFile", path, data)
+            if opts.failWrite then
+                return false, "disk full"
+            end
             files[path] = data
             return true
         end,
@@ -152,6 +154,7 @@ for _, c in ipairs(calls) do
     end
 end
 assert(released, "DP-1 not released when the SVG was cleared")
+assert(files[ENV] == "", "clearing the picker must remove the persisted override")
 assert(find(calls, "runAsync", "systemctl --user stop wallpaper-play.service"), "unit not stopped")
 
 -- 4. Changing the SVG restarts the unit with the new path.
@@ -198,12 +201,22 @@ assert(
 --    drawing its own wallpaper rather than leaving the outputs black.
 calls = load_service("", TWO)
 assert(count(calls, "setWallpaperEnabled") == 0, "must not claim outputs without an SVG")
-assert(count(calls, "runAsync") == 0, "must not start the unit without an SVG")
+assert(
+    not find(calls, "runAsync", "systemctl --user start wallpaper-play.service"),
+    "started without a selection"
+)
 assert(find(calls, "notifyError"), "must report the missing SVG")
+assert(not files[ENV], "first boot should not create a picker file")
 
--- 8. A start that fails hands the outputs back, so noctalia redraws its own
---    wallpaper instead of leaving a bare compositor background. The outputs are
---    claimed before systemctl runs, so without this they stay yielded forever.
+-- A fresh plugin can inherit a running service after the setting was cleared.
+calls = load_service("", TWO, { env = 'WALLPAPER_PLAY_INPUT="/tmp/old.svg"\n' })
+assert(
+    find(calls, "runAsync", "systemctl --user stop wallpaper-play.service"),
+    "reload did not stop old unit"
+)
+assert(files[ENV] == "", "stale picker survived reload")
+
+-- 8. Outputs stay with noctalia until the player signals readiness.
 calls = load_service("/tmp/wall.svg", TWO, { exitCode = 1 })
 assert(wallpaper(calls, false) == 0, "a failed start must not claim any output")
 onOutputsChanged()
@@ -228,19 +241,24 @@ onConfigChanged()
 local after_stop = wallpaper(calls, false)
 onOutputsChanged()
 assert(wallpaper(calls, false) == after_stop, "a failed stop must not re-claim the outputs")
+exit_code = 0
+noctalia.getConfig = function()
+    return "/tmp/replacement.svg"
+end
+onConfigChanged()
+assert(
+    find(calls, "runAsync", "systemctl --user restart wallpaper-play.service"),
+    "failed stop left the previous image running"
+)
 
--- 11. I1: the env file already names a different SVG at load — a rebuild changed
---     it declaratively and restarted noctalia. EnvironmentFile shadows the unit's
---     Environment=, and a `start` on an already-running unit is a no-op, so this
---     must restart or the change waits for a relogin.
+-- 11. A changed path on reload needs a restart: start alone would be a no-op.
 calls = load_service("/tmp/new.svg", TWO, { env = "WALLPAPER_PLAY_SVG=/tmp/old.svg\n" })
 assert(
     find(calls, "runAsync", "systemctl --user restart wallpaper-play.service"),
     "a changed env file must restart the unit"
 )
 
--- 12. I1, other half: identical content must NOT restart. This is what keeps a
---     plain noctalia restart from reloading the wallpaper (verification item 10).
+-- 12. Reloading noctalia with the same selection must not reset animation.
 calls = load_service("/tmp/wall.svg", TWO, { env = 'WALLPAPER_PLAY_INPUT="/tmp/wall.svg"\n' })
 assert(
     find(calls, "runAsync", "systemctl --user start wallpaper-play.service"),
@@ -251,7 +269,7 @@ assert(
     "an unchanged env file must not restart the unit"
 )
 
--- 13. I3: loading while every output is asleep (lid shut, or noctalia mid-restart)
+-- 13. Loading while every output is asleep (lid shut, or noctalia mid-restart)
 --     claims nothing but still starts. When the outputs come back, onOutputsChanged
 --     must claim them — gating that hook on the owned set would disarm it for the
 --     session and leave both surfaces drawing.
@@ -272,9 +290,7 @@ assert(find(calls, "setWallpaperEnabled", "DP-1")[3] == false, "DP-1 claimed wit
 
 -- 14. No declarative unit — every install that is not home-manager's. `systemctl
 --     start` fails because nothing wrote wallpaper-play.service, so the renderer must
---     come up as a transient unit instead of the plugin giving up. The outputs
---     stay claimed and the user is not notified: this is the healthy Arch path,
---     not an error.
+--     come up as a transient unit before claiming the outputs.
 local TRANSIENT = "systemd-run --user --collect --unit=wallpaper-play.service"
     .. " --service-type=notify -p Restart=on-failure -p RestartPreventExitStatus=2"
     .. " -p EnvironmentFile="
@@ -360,5 +376,20 @@ assert(
     "pending start must be stopped on clear"
 )
 assert(wallpaper(calls, false) == 0, "stale start claimed an output after clear")
+
+-- A rejected replacement must not orphan the pending valid start.
+for _, replacement in ipairs({ "/bad\nname.svg", "/tmp/full.svg" }) do
+    local opts = { defer = {} }
+    calls = load_service("/tmp/good.svg", TWO, opts)
+    opts.failWrite = true
+    noctalia.getConfig = function()
+        return replacement
+    end
+    onConfigChanged()
+    assert(find(calls, "notifyError"), "rejected selection was not reported")
+    assert(files[ENV] == 'WALLPAPER_PLAY_INPUT="/tmp/good.svg"\n', "valid selection overwritten")
+    opts.defer[1]({ exitCode = 0 })
+    assert(wallpaper(calls, false) == 2, "valid start lost after rejected replacement")
+end
 
 print("service.luau: all tests passed")

@@ -9,14 +9,10 @@ const V2: &str = "urn:wallpaper-play:bindings:2";
 
 pub(super) fn parse_snapshot(
     text: &str,
-    parent: Option<&File>,
+    parent: &File,
     followed: bool,
 ) -> Result<(Bindings, Option<Contract>)> {
-    let (bindings, contract) = if followed {
-        parse(text, None)
-    } else {
-        parse(text, parent)
-    }?;
+    let (bindings, contract) = parse(text, (!followed).then_some(parent))?;
     if followed && contract.is_some() {
         return Err("symlinked v2 SVG".into());
     }
@@ -63,10 +59,7 @@ fn from_root(root: Node<'_, '_>, parent: Option<&File>) -> Result<(Bindings, Opt
     if blocks.next().is_some() {
         return Err("duplicate bindings block".into());
     }
-    let ns = block
-        .tag_name()
-        .namespace()
-        .ok_or("missing binding namespace")?;
+    let ns = block.tag_name().namespace().unwrap_or_default();
     if ns != V1 && ns != V2 {
         return Err("unsupported bindings version".into());
     }

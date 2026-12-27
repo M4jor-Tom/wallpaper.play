@@ -1,5 +1,8 @@
 //! Select and validate exactly one input before GTK can take over an output.
-use std::{io, path::PathBuf};
+use std::{
+    io::{self, Read},
+    path::PathBuf,
+};
 
 use crate::reactive;
 use clap::{CommandFactory, Parser, error::ErrorKind};
@@ -52,7 +55,7 @@ fn picked_input(path: PathBuf) -> io::Result<Input> {
         return reactive_input(&path);
     }
     if reactive::extension(&path, "svg") {
-        return Ok(Input::Svg(path));
+        return plain_svg(path);
     }
     Err(io::Error::other("expected .svg or .reactive.json"))
 }
@@ -65,6 +68,10 @@ fn plain_svg(path: PathBuf) -> io::Result<Input> {
     // Explicit paths may be extensionless, unlike picker selections.
     if path.extension().is_some() && !reactive::extension(&path, "svg") {
         return Err(io::Error::other("expected .svg"));
+    }
+    let mut file = std::fs::File::open(&path)?;
+    if file.read(&mut [0])? == 0 {
+        return Err(io::Error::other("empty SVG"));
     }
     Ok(Input::Svg(path))
 }
@@ -112,10 +119,12 @@ mod tests {
         let path = root.join("aurora.reactive.svg");
         let args = Cli::parse_from(["wallpaper-play", "--svg", path.to_str().unwrap()]);
         assert!(matches!(args.prepare().unwrap(), Input::Svg(_)));
-        assert!(matches!(
-            picked_input("wall.svg".into()).unwrap(),
-            Input::Svg(_)
-        ));
+        let dir = tempfile::tempdir().unwrap();
+        let plain = dir.path().join("wall.svg");
+        std::fs::copy(path, &plain).unwrap();
+        assert!(matches!(picked_input(plain.clone()), Ok(Input::Svg(_))));
+        std::fs::write(&plain, "").unwrap();
+        assert!(picked_input(plain).is_err());
         let err = picked_input("bad.Reactive.SVG".into()).err().unwrap();
         assert_eq!(err.kind(), io::ErrorKind::NotFound);
     }

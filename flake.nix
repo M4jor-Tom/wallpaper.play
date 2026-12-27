@@ -160,12 +160,10 @@
                 {
                   programs.wallpaper-play = {
                     enable = true;
-                    svg = "/tmp/wall.svg";
+                    svg = ''/tmp/50% "night"\art.reactive.svg'';
                   };
                 }
               ];
-              # `lib` is passed explicitly: plain `lib.evalModules` does not
-              # inject it the way NixOS's own evalModules call does.
               specialArgs = {
                 inherit pkgs;
                 inherit (pkgs) lib;
@@ -177,13 +175,8 @@
             {
               execStart = unit.Service.ExecStart;
               install = builtins.toJSON (unit.Install or { });
-              # These two are a cross-component contract with the already-shipped
-              # noctalia-plugin/wallpaper-play/service.luau, which writes
-              # ~/.local/state/wallpaper-play/env containing the picker input.
-              # Nothing else guards them, and a silent drift here means the
-              # settings picker appears to work while changing nothing.
-              envFile = unit.Service.EnvironmentFile;
-              environment = builtins.toJSON unit.Service.Environment;
+              envFile = unit.Service.EnvironmentFile or "";
+              environment = builtins.concatStringsSep " " unit.Service.Environment;
             }
             ''
               echo "ExecStart=$execStart"
@@ -192,12 +185,8 @@
               echo "Environment=$environment"
               [ "$execStart" = '${evaluated.config.programs.wallpaper-play.package}/bin/wallpaper-play' ] || exit 1
               [ '${unit.Service.Type}' = notify ] && [ '${unit.Service.RestartPreventExitStatus}' = 2 ] || exit 1
-              [ "$envFile" = "-%h/.local/state/wallpaper-play/env" ] || {
-                echo "EnvironmentFile must match the path service.luau writes"; exit 1; }
-              case "$environment" in
-                *WALLPAPER_PLAY_SVG=*) ;;
-                *) echo "Environment must seed WALLPAPER_PLAY_SVG as the fallback"; exit 1 ;;
-              esac
+              [ -z "$envFile" ] || { echo "Standalone units must ignore old picks"; exit 1; }
+              [ "$environment" = '"WALLPAPER_PLAY_INPUT=/tmp/50%% \"night\"\\art.reactive.svg"' ] || exit 1
               case "$install" in
                 *WantedBy*graphical-session.target*) ;;
                 *) echo "Install.WantedBy must be present without the noctalia module"; exit 1 ;;
@@ -216,10 +205,7 @@
                 # (not plain attrs, cf. the systemd stub above) because this module
                 # nests an `mkIf` below this option's prefix (settings.plugins) and
                 # only attrsOf-anything's merge discharges mkIf wrappers found deeper
-                # than the option's own leaf. Note: this stub is more permissive than
-                # noctalia's real `oneOf [ tomlFormat.type str path ]` for `source`,
-                # which is why it cannot catch the key-name defect below — that
-                # coverage gap is known and out of scope here.
+                # than the option's own leaf.
                 {
                   options.programs.noctalia = pkgs.lib.mkOption {
                     type = pkgs.lib.types.attrsOf pkgs.lib.types.anything;
@@ -230,7 +216,7 @@
                 {
                   programs.wallpaper-play = {
                     enable = true;
-                    svg = "/tmp/wall.svg";
+                    svg = "${./tests}/cpu.reactive.json";
                   };
                 }
               ];
@@ -240,10 +226,7 @@
               };
             };
             plugins = evaluated.config.programs.noctalia.settings.plugins;
-            # `plugin_settings` is where the `svg` seed (finding 1) lives:
-            # without it, the plugin's empty `default = ""` means the unit
-            # never starts on first boot. Assert it landed, not just that the
-            # module evaluated.
+            # An explicit pin must also seed the plugin picker.
             seededSvg =
               evaluated.config.programs.noctalia.settings.plugin_settings."theta/wallpaper-play".svg or "";
             unit = evaluated.config.systemd.user.services.wallpaper-play;
@@ -257,6 +240,8 @@
               source = builtins.toJSON plugins.source;
               install = builtins.toJSON (unit.Install or { });
               inherit seededSvg;
+              envFile = unit.Service.EnvironmentFile;
+              environment = builtins.concatStringsSep " " unit.Service.Environment;
               # A positive assertion, so this check cannot pass merely because
               # `unit` was malformed and `Install or {}` fell through to default.
               execStart = unit.Service.ExecStart;
@@ -266,8 +251,10 @@
               echo "source=$source"
               echo "install=$install"
               echo "seededSvg=$seededSvg"
-              [ -n "$seededSvg" ] || {
-                echo "plugin_settings.\"theta/wallpaper-play\".svg must be seeded and non-empty"; exit 1; }
+              [ -f "$seededSvg" ] && [ -f "$(dirname "$seededSvg")/aurora.reactive.svg" ] || exit 1
+              [ "$environment" = "\"WALLPAPER_PLAY_INPUT=$seededSvg\"" ] || exit 1
+              [ "$envFile" = "-%h/.local/state/wallpaper-play/env" ] || {
+                echo "EnvironmentFile must match the path service.luau writes"; exit 1; }
               case "$enabled" in
                 *theta/wallpaper-play*) ;;
                 *) echo "plugin id not enabled"; exit 1 ;;

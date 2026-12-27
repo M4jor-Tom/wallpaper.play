@@ -9,6 +9,12 @@
 }:
 let
   cfg = config.programs.wallpaper-play;
+  pinned = "${cfg.svg}";
+  reactive = builtins.any (suffix: lib.hasSuffix suffix (lib.toLower pinned)) [
+    ".reactive.svg"
+    ".reactive.json"
+  ];
+  variable = if reactive then "WALLPAPER_PLAY_INPUT" else "WALLPAPER_PLAY_SVG";
 in
 {
   # Guard against being imported into a NixOS module set, where
@@ -22,9 +28,11 @@ in
       type = lib.types.nullOr lib.types.path;
       default = null;
       description = ''
-        An optional CSS-animated SVG to pin declaratively. Only the unit's
-        `Environment=` fallback, which the noctalia plugin's `EnvironmentFile`
-        shadows the moment the user picks an SVG.
+        Optional wallpaper pin. As in the picker, `.reactive.svg` and
+        `.reactive.json` opt into reactive playback. A Noctalia selection
+        takes precedence until the picker is cleared. For a profile or v2
+        sidecar, keep sibling files together: pin a string such as
+        `"''${./art}/scene.reactive.json"`, not just the profile path.
 
         Leave null when the noctalia plugin is active — that is the normal case,
         and it makes the plugin's settings picker the only source of truth.
@@ -52,8 +60,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    # Without the plugin nothing else can supply an SVG, and Install.WantedBy
-    # below would start a unit guaranteed to fail on an empty --svg.
+    # A standalone session unit needs a selection at login.
     assertions = [
       {
         assertion = cfg.pluginManagesLifecycle || cfg.svg != null;
@@ -73,19 +80,22 @@ in
       };
 
       Service = {
-        # No mode on argv: the picker supplies WALLPAPER_PLAY_INPUT; old configs
-        # and old environment files can still supply WALLPAPER_PLAY_SVG.
         ExecStart = "${cfg.package}/bin/wallpaper-play";
         Type = "notify";
         RestartPreventExitStatus = "2"; # a rejected selection won't improve on retry
-        Environment = lib.optional (cfg.svg != null) "WALLPAPER_PLAY_SVG=${cfg.svg}";
-        EnvironmentFile = "-%h/.local/state/wallpaper-play/env";
+        # Quote the whole assignment and escape systemd's % specifiers.
+        Environment = lib.optional (cfg.svg != null) (
+          builtins.toJSON (lib.replaceStrings [ "%" ] [ "%%" ] "${variable}=${pinned}")
+        );
         Restart = "on-failure";
+      }
+      // lib.optionalAttrs cfg.pluginManagesLifecycle {
+        EnvironmentFile = "-%h/.local/state/wallpaper-play/env";
       };
     }
     # optionalAttrs is safe here: it shapes `systemd.*`, a different top-level
     # attribute from the `programs.*` that holds the option being read, so there
-    # is no fixed-point cycle. Contrast Step 2.
+    # is no fixed-point cycle.
     // lib.optionalAttrs (!cfg.pluginManagesLifecycle) {
       Install.WantedBy = [ config.wayland.systemd.target ];
     };

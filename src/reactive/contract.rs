@@ -45,7 +45,7 @@ impl Contract {
         if schema["$schema"] != "https://json-schema.org/draft/2020-12/schema" {
             return Err("signal contract: unsupported $schema".into());
         }
-        schema::reject_refs(&schema, true)?;
+        schema::check_refs(&schema)?;
         jsonschema::draft202012::meta::validate(&schema)
             .map_err(|error| format!("signal contract: {error}"))?;
         let defs = schema["$defs"]

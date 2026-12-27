@@ -75,7 +75,7 @@ create a transient unit of the same name. The plugin never writes a unit file
 and never runs `daemon-reload`.
 
 **Files written.** One: `~/.local/state/wallpaper-play/env`, holding
-`WALLPAPER_PLAY_INPUT="<the path you picked>"`. The renderer reads the wallpaper path from
+`WALLPAPER_PLAY_INPUT="<the path you picked>"`. Clearing the picker empties this file. The renderer reads the wallpaper path from
 there rather than from a command line, so paths containing spaces survive. The
 plugin compares this file's contents before writing, and only restarts the
 renderer when the path actually changed — which is what keeps a plain

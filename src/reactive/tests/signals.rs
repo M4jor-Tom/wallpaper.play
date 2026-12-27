@@ -29,12 +29,16 @@ fn unbound_event_queues_get_directories_without_being_bound() {
     )
     .unwrap();
     fs::write(root.path().join("aurora.signals.schema.json"), SCHEMA).unwrap();
-    let _art = load_at(&root.path().join("only-progress.svg"), Some(root.path())).unwrap();
-    assert!(
-        root.path()
-            .join("wallpaper/aurora/v1/events/notification")
-            .is_dir()
-    );
+    let mut art = load_at(&root.path().join("only-progress.svg"), Some(root.path())).unwrap();
+    let event = root
+        .path()
+        .join("wallpaper/aurora/v1/events/notification/11111111-1111-1111-1111-111111111111.json");
+    fs::write(&event, "null").unwrap();
+    let inputs = art.inputs.as_mut().unwrap();
+    let css = stylesheet(&art.bindings, &inputs.sample(), &Samples::default()).unwrap();
+    assert!(!css.contains("--flash"));
+    inputs.ack();
+    assert!(!event.exists());
 }
 
 #[test]
@@ -54,6 +58,39 @@ fn v1_direct_and_contained_profile_symlinks_remain_accepted() {
     )
     .unwrap();
     assert!(load_at(&profile, None).is_ok());
+}
+
+#[test]
+fn only_direct_v1_links_can_leave_the_directory() {
+    let root = tempdir().unwrap();
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let dir = root.path().join("links");
+    fs::create_dir(&dir).unwrap();
+    let original = root.path().join("original.svg");
+    let profile = dir.join("scene.json");
+    let link = dir.join("link.svg");
+    fs::write(&profile, r#"{"version":1,"svg":"link.svg","overrides":{}}"#).unwrap();
+    for target in [original.clone(), "../original.svg".into()] {
+        symlink(target, &link).unwrap();
+        fs::write(&original, EXAMPLE).unwrap();
+        assert!(load_at(&link, None).is_ok());
+        assert!(load_at(&profile, None).is_err());
+        fs::write(&original, inline()).unwrap();
+        assert!(load_at(&link, Some(root.path())).is_err());
+        fs::remove_file(&link).unwrap();
+    }
+}
+
+#[test]
+fn direct_selection_does_not_follow_magic_links() {
+    use std::os::fd::AsRawFd;
+    let root = tempdir().unwrap();
+    let file = root.path().join("original.svg");
+    fs::write(&file, EXAMPLE).unwrap();
+    let fd = fs::File::open(file).unwrap();
+    let link = root.path().join("link.svg");
+    symlink(format!("/proc/self/fd/{}", fd.as_raw_fd()), &link).unwrap();
+    assert!(load_at(&link, None).is_err());
 }
 
 #[test]

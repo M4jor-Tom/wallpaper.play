@@ -53,6 +53,19 @@ fn event_gap_and_restart_retained_value() {
 }
 
 #[test]
+fn unused_data_is_not_sampled_but_bound_signals_recover_after_an_error() {
+    let (root, mut inputs) = input("null");
+    inputs.retain(&BTreeSet::from(["plain".into()]));
+    let data = root.path().join("wallpaper/test/v1/data/plain.json");
+    fs::write(&data, "false").unwrap();
+    assert!(inputs.sample().is_empty());
+    assert!(inputs.invalid_data.contains("plain"));
+    fs::write(&data, "0.5").unwrap();
+    assert_eq!(inputs.sample(), BTreeMap::from([("plain".into(), 0.5)]));
+    assert!(inputs.invalid_data.is_empty());
+}
+
+#[test]
 fn unacknowledged_events_survive_restart_and_data_keys_sample_together() {
     let (root, mut inputs) = input("null");
     let event = root
@@ -79,8 +92,8 @@ fn vanished_pending_event_clears_and_later_queue_item_delivers() {
     let vanished = dir.join("11111111-1111-1111-1111-111111111111.json");
     let next = dir.join("22222222-2222-2222-2222-222222222222.json");
     fs::write(&vanished, "null").unwrap();
-    fs::write(&next, "null").unwrap();
     assert_eq!(inputs.sample().get("notification"), Some(&1.));
+    fs::write(&next, "null").unwrap();
     fs::remove_file(&vanished).unwrap();
     inputs.ack();
     assert_eq!(inputs.sample().get("notification"), None);
@@ -126,11 +139,12 @@ fn event_false_and_malformed_payloads_are_distinct() {
         "false",
     )
     .unwrap();
-    fs::write(
-        dir.join("22222222-2222-2222-2222-222222222222.json"),
-        "\"bad\"",
-    )
-    .unwrap();
     assert_eq!(inputs.sample().get("notification"), Some(&0.));
     inputs.ack();
+    let bad = dir.join("22222222-2222-2222-2222-222222222222.json");
+    fs::write(&bad, "\"bad\"").unwrap();
+    assert_eq!(inputs.sample().get("notification"), None);
+    inputs.ack();
+    assert_eq!(inputs.sample().get("notification"), None);
+    assert!(!bad.exists());
 }

@@ -1,13 +1,18 @@
 //! The GTK shell: one WebKit view per monitor on the Wayland background layer,
 //! kept in step with the monitors as they come and go.
 
-use std::{cell::RefCell, collections::BTreeMap};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+};
 
 use crate::{page::Content, plan::Plan};
 use gtk::{gdk, gio, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
-type Surfaces = BTreeMap<String, gtk::ApplicationWindow>;
+use webkit6::prelude::WebViewExt;
+
+type Surfaces = BTreeMap<gdk::Monitor, gtk::ApplicationWindow>;
 
 /// Cover every monitor, now and after every hotplug.
 pub fn cover_monitors(app: &gtk::Application, content: Content) {
@@ -37,33 +42,18 @@ fn sync(
     content: &Content,
     surfaces: &mut Surfaces,
 ) {
-    let live: BTreeMap<String, gdk::Monitor> = monitors
-        .iter::<gdk::Monitor>()
-        .flatten()
-        .enumerate()
-        // Wayland always names the connector; the fallback only keeps two
-        // unnamed monitors from collapsing onto one key.
-        .map(|(i, monitor)| {
-            let name = monitor
-                .connector()
-                .map_or_else(|| format!("<unnamed-{i}>"), String::from);
-            (name, monitor)
-        })
-        .collect();
-
-    let plan = Plan::between(
-        &live.keys().cloned().collect(),
-        &surfaces.keys().cloned().collect(),
-    );
-    plan.drop
-        .iter()
-        .filter_map(|name| surfaces.remove(name))
-        .for_each(|window| window.destroy());
-    surfaces.extend(
-        live.into_iter()
-            .filter(|(name, _)| plan.add.contains(name))
-            .map(|(name, monitor)| (name, surface(app, &monitor, content))),
-    );
+    // A monitor's identity survives connector discovery and list reordering.
+    let live: BTreeSet<_> = monitors.iter::<gdk::Monitor>().flatten().collect();
+    let plan = Plan::between(&live, &surfaces.keys().cloned().collect());
+    for monitor in plan.drop {
+        if let Some(window) = surfaces.remove(&monitor) {
+            window.destroy();
+        }
+    }
+    for monitor in plan.add {
+        let window = surface(app, &monitor, content);
+        surfaces.insert(monitor, window);
+    }
 }
 
 fn surface(
@@ -72,6 +62,11 @@ fn surface(
     content: &Content,
 ) -> gtk::ApplicationWindow {
     let view = content.view();
+    view.set_can_target(false);
+    view.connect_web_process_terminated(|_, reason| {
+        eprintln!("WebKit web process terminated: {reason:?}");
+        std::process::exit(1); // Let Restart=on-failure rebuild all surfaces.
+    });
 
     let window = gtk::ApplicationWindow::builder()
         .application(app)

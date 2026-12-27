@@ -21,10 +21,8 @@ in
   imports = [ (import ./home-module.nix { inherit self; }) ];
 
   config.programs = {
-    # Unconditional on purpose: importing this module IS the statement that the
-    # plugin owns the lifecycle. Keeping the definition unconditional also keeps
-    # this module's contribution to `programs.*` a fixed shape, which is what
-    # avoids the recursion described below.
+    # Importing this module gives the plugin control of the service lifecycle.
+    # Keep programs.* a fixed shape so evaluating cfg.enable cannot recurse.
     wallpaper-play.pluginManagesLifecycle = true;
 
     noctalia.settings.plugins = lib.mkIf cfg.enable {

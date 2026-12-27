@@ -133,18 +133,17 @@ fn override_value(
 }
 
 fn user_binding(
-    source: &str,
+    key: &str,
     map: Mapping,
     options: &Options,
     contract: Option<&Contract>,
 ) -> Result<Binding, String> {
-    let key = source.strip_prefix("user.").ok_or("expected user source")?;
     if !options.overrides.is_empty() {
         return Err("user signals cannot have battery overrides".into());
     }
     let signal = contract
         .and_then(|c| c.signals.get(key))
-        .ok_or_else(|| format!("undeclared user signal {source}"))?;
+        .ok_or_else(|| format!("undeclared user signal user.{key}"))?;
     let bounds = signal.bounds(options.bounds)?;
     map.resolve_input(None, bounds)?;
     css::validate_map(&map, &[])?;
@@ -175,8 +174,8 @@ impl Binding {
         options: Options,
         contract: Option<&Contract>,
     ) -> Result<Self, String> {
-        if source.starts_with("user.") {
-            return user_binding(source, map, &options, contract);
+        if let Some(key) = source.strip_prefix("user.") {
+            return user_binding(key, map, &options, contract);
         }
         system_binding(source, map, options)
     }

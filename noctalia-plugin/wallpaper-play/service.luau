@@ -7,7 +7,6 @@ local ENV_FILE = ENV_DIR .. "/env"
 local TITLE = "Animated SVG wallpaper"
 local owned = {}
 local ready = false
-local selected = nil
 local generation = 0
 
 local function claimOutputs()
@@ -40,7 +39,8 @@ local function writeEnv(path)
     if not ok then
         return nil, "Cannot write " .. ENV_FILE .. ": " .. tostring(err)
     end
-    return (previous and previous ~= "" and previous ~= body) and "restart" or "start"
+    -- An empty prior file means clear was requested, not that stop succeeded.
+    return (previous and previous ~= body) and "restart" or "start"
 end
 
 local function failed(message)
@@ -87,25 +87,31 @@ local function startTransient(ticket)
     )
 end
 
-local function activate()
+local function clear()
     generation = generation + 1
-    local ticket = generation
-    local previous = selected
-    selected = noctalia.getConfig("svg") -- retain existing saved selections
-    if not selected or selected == "" then
-        releaseOutputs()
-        if previous and previous ~= "" then
-            run(ticket, "systemctl --user stop " .. UNIT, function(result)
-                if result.exitCode ~= 0 then
-                    noctalia.notifyError(
-                        TITLE,
-                        "Could not stop wallpaper: " .. tostring(result.stderr)
-                    )
-                end
-            end)
-        else
-            noctalia.notifyError(TITLE, "Choose a wallpaper file in the plugin settings")
+    releaseOutputs()
+    local previous = noctalia.readFile(ENV_FILE)
+    if previous and previous ~= "" then
+        local ok, err = noctalia.writeFile(ENV_FILE, "")
+        if not ok then
+            noctalia.notifyError(TITLE, "Cannot clear " .. ENV_FILE .. ": " .. tostring(err))
         end
+    else
+        noctalia.notifyError(TITLE, "Choose a wallpaper file in the plugin settings")
+    end
+    -- An already running service can outlive a plugin reload. A missing
+    -- transient unit on first boot needs no stop and is not an error.
+    run(generation, "systemctl --user stop " .. UNIT, function(result)
+        if result.exitCode ~= 0 and result.exitCode ~= 5 then
+            noctalia.notifyError(TITLE, "Could not stop wallpaper: " .. tostring(result.stderr))
+        end
+    end)
+end
+
+local function activate()
+    local selected = noctalia.getConfig("svg")
+    if not selected or selected == "" then
+        clear()
         return
     end
     local verb, err = writeEnv(selected)
@@ -114,6 +120,8 @@ local function activate()
         noctalia.notifyError(TITLE, err)
         return
     end
+    generation = generation + 1
+    local ticket = generation
     if not noctalia.commandExists("systemctl") then
         failed("systemctl not found; cannot manage " .. UNIT)
         return

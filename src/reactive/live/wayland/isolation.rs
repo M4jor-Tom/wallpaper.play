@@ -8,13 +8,14 @@ fn markers(base: &str) -> String {
     fs::write(&path, r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="white"/></svg>"#).unwrap();
     let file = gio::File::for_path(path).uri();
     format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 10" preserveAspectRatio="none"
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 10" preserveAspectRatio="none"
         onload="document.getElementById('event').setAttribute('fill','white')">
-        <rect width="30" height="10" fill="black"/>
+        <rect width="40" height="10" fill="black"/>
         <rect id="script" width="10" height="10" fill="black"/>
         <rect id="event" x="10" width="10" height="10" fill="black"/>
         <script>document.getElementById('script').setAttribute('fill','white')</script>
         <image x="20" width="10" height="10" href="{file}"/>
+        <image x="30" width="10" height="10" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='10' fill='white'/%3E%3C/svg%3E"/>
         <image width="1" height="1" href="{base}/image.svg"/>
         <style>@import url('{base}/import.css');</style>
     </svg>"#

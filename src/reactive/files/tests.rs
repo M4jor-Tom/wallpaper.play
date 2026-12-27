@@ -19,6 +19,29 @@ fn store() -> (tempfile::TempDir, Store) {
 }
 
 #[test]
+fn publisher_directories_may_be_readable_only_below_a_private_runtime() {
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join("wallpaper/aurora/v1/data");
+    fs::create_dir_all(&data).unwrap();
+    let mode =
+        |path: &Path, bits| fs::set_permissions(path, fs::Permissions::from_mode(bits)).unwrap();
+    mode(root.path(), 0o700);
+    for ancestor in data.ancestors().take_while(|p| *p != root.path()) {
+        mode(ancestor, 0o755);
+    }
+    fs::write(data.join("build_progress.json"), "0.5").unwrap();
+    let s = Store::open(root.path(), &contract()).unwrap();
+    assert_eq!(s.data("build_progress").unwrap().as_deref(), Some("0.5"));
+    for bits in [0o720, 0o702] {
+        mode(&data, bits);
+        assert!(Store::open(root.path(), &contract()).is_err());
+    }
+    mode(&data, 0o700);
+    mode(root.path(), 0o755);
+    assert!(Store::open(root.path(), &contract()).is_err());
+}
+
+#[test]
 fn confined_store() {
     let (tmp, s) = store();
     let root = tmp.path().join("wallpaper/aurora/v1");

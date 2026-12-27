@@ -72,42 +72,28 @@ fn referenced(directory: &File, path: &Path) -> io::Result<(String, File, bool)>
         )?),
         None => directory.try_clone()?,
     };
-    let name = path
-        .file_name()
-        .ok_or_else(|| io::Error::other("SVG path has no file name"))?;
-    // Check containment during the open, not in a racy canonicalize-then-open pair.
-    let (fd, followed) = svg_file(&parent, name)?;
-    Ok((read(fd, 16 << 20, "16 MiB")?, parent, followed))
+    svg_file(parent, path, ResolveFlags::BENEATH)
 }
 
-fn direct_svg(path: &Path) -> io::Result<(String, File, bool)> {
-    let parent = File::open(path.with_file_name("."))?;
-    let name = path
-        .file_name()
-        .ok_or_else(|| io::Error::other("SVG path has no file name"))?;
-    let (fd, followed) = svg_file(&parent, name)?;
-    Ok((read(fd, 16 << 20, "16 MiB")?, parent, followed))
-}
-
-fn svg_file(parent: &File, name: &std::ffi::OsStr) -> io::Result<(File, bool)> {
-    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY;
-    match openat2(
-        parent,
-        name,
-        flags,
-        Mode::empty(),
-        ResolveFlags::BENEATH | ResolveFlags::NO_MAGICLINKS | ResolveFlags::NO_SYMLINKS,
-    ) {
-        Ok(fd) => Ok((fd.into(), false)),
-        Err(strict) => openat2(
-            parent,
+// Only a directly selected v1 SVG may link outside its directory. Keep the
+// profile's containment flags on both opens and never follow a v2 sidecar.
+fn svg_file(parent: File, path: &Path, scope: ResolveFlags) -> io::Result<(String, File, bool)> {
+    let name = path.file_name().unwrap_or_default();
+    let open = |resolve| {
+        openat2(
+            &parent,
             name,
-            flags,
+            files::READ_FLAGS,
             Mode::empty(),
-            ResolveFlags::BENEATH | ResolveFlags::NO_MAGICLINKS,
+            scope | resolve,
         )
-        .map_or_else(|_| Err(strict.into()), |fd| Ok((fd.into(), true))),
-    }
+    };
+    let (fd, followed) = match open(ResolveFlags::NO_SYMLINKS) {
+        Ok(fd) => (fd, false),
+        Err(rustix::io::Errno::LOOP) => (open(ResolveFlags::NO_MAGICLINKS)?, true),
+        Err(error) => return Err(error.into()),
+    };
+    Ok((read(fd.into(), 16 << 20, "16 MiB")?, parent, followed))
 }
 
 pub fn load(path: &Path) -> io::Result<Artwork> {
@@ -121,15 +107,16 @@ fn load_at(path: &Path, runtime: Option<&Path>) -> io::Result<Artwork> {
         let profile = profile::parse(&read(File::open(path)?, 1 << 20, "1 MiB")?)?;
         let (text, svg_parent, followed) = referenced(&directory, &profile.svg)
             .map_err(|e| io::Error::other(format!("{}: {e}", profile.svg.display())))?;
-        (text, Some(profile), Some(svg_parent), followed)
+        (text, Some(profile), svg_parent, followed)
     } else if extension(path, "svg") {
-        let (text, parent, followed) = direct_svg(path)?;
-        (text, None, Some(parent), followed)
+        let dir = File::open(path.with_file_name("."))?;
+        let (text, parent, followed) = svg_file(dir, path, ResolveFlags::empty())?;
+        (text, None, parent, followed)
     } else {
         return Err(io::Error::other("expected a reactive .svg or .json"));
     };
     let (mut bindings, contract) =
-        xml::parse_snapshot(&text, parent.as_ref(), followed).map_err(io::Error::other)?;
+        xml::parse_snapshot(&text, &parent, followed).map_err(io::Error::other)?;
     if let Some(profile) = profile {
         profile::apply(profile, &mut bindings, contract.as_ref())?;
     }
@@ -171,16 +158,11 @@ fn stylesheet(
         }
         .map_err(|e| format!("{name}: {e}"))?;
         let value = match output {
-            None => None,
-            Some(Output::Number(n)) => Some(n.to_string()),
-            Some(Output::Color(v)) => Some(v.as_str().to_ascii_lowercase()),
-            Some(Output::Flag(_) | Output::Choice(_)) => {
-                return Err(format!("{name}: expected a CSS number or color"));
-            }
+            Some(Output::Number(n)) => n.to_string(),
+            Some(Output::Color(v)) => v.as_str().to_ascii_lowercase(),
+            _ => continue,
         };
-        if let Some(value) = value {
-            write!(declarations, "{name}:{value} !important;").map_err(|e| e.to_string())?;
-        }
+        write!(declarations, "{name}:{value} !important;").map_err(|e| e.to_string())?;
     }
     if declarations.is_empty() {
         Ok(declarations)
