@@ -19,6 +19,10 @@ pub(super) fn sibling(dir: &File, name: &str) -> io::Result<String> {
 }
 
 pub(super) fn read_local(dir: &File, name: &Path, limit: u64, label: &str) -> io::Result<String> {
+    super::read(open_local(dir, name)?, limit, label)
+}
+
+pub(super) fn open_local(dir: &File, name: &Path) -> io::Result<File> {
     if name.file_name() != Some(name.as_os_str()) {
         return Err(io::Error::other("expected a local basename"));
     }
@@ -29,7 +33,7 @@ pub(super) fn read_local(dir: &File, name: &Path, limit: u64, label: &str) -> io
         Mode::empty(),
         ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
     )?;
-    super::read(File::from(fd), limit, label)
+    Ok(File::from(fd))
 }
 
 pub(super) struct Store {

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "mappings": {
+    "accent": {
+      "source": "battery",
+      "map": {"kind": "color_ramp", "stops": [
+        {"at": 0, "value": "#ff0000"}, {"at": 1, "value": "#00ff00"}
+      ]}
+    },
+    "intensity": {"source": "ram", "map": {"kind": "range", "out": [0, 1]}}
+  }
+}

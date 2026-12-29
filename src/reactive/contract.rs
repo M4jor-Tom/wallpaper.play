@@ -9,6 +9,7 @@ pub(super) use schema::CssValue;
 use schema::Normalize;
 use serde_json::Value;
 use std::{collections::BTreeMap, fs::File};
+use wallpaper_bind::{Cable, Mapping};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -129,6 +130,28 @@ fn parse_signal(name: &str, entry: &Value, defs: &Value) -> Result<Signal, Strin
 }
 
 impl Signal {
+    pub(super) fn validate_cable(&self, cable: &Cable) -> Result<(), String> {
+        let compatible = matches!(
+            (&self.normalize, &cable.map),
+            (
+                Normalize::Number,
+                Mapping::Range { .. } | Mapping::Threshold { .. }
+            ) | (Normalize::Color, Mapping::ColorRamp { .. })
+        );
+        if self.kind != Kind::Data || !compatible {
+            return Err(format!("{}: incompatible mapping target", self.name));
+        }
+        let check = |value: &Value| self.checked(value).map(drop);
+        match &cable.map {
+            Mapping::Range { out } => out.iter().try_for_each(|&n| check(&Value::from(n))),
+            Mapping::Threshold { stops } => stops.iter().try_for_each(|s| check(&s.value)),
+            Mapping::ColorRamp { stops } => stops
+                .iter()
+                .try_for_each(|s| check(&Value::String(s.value.clone()))),
+        }?;
+        cable.overrides.values().try_for_each(check)
+    }
+
     pub(super) fn decode(&self, text: &str) -> Result<CssValue, String> {
         let value: Value = serde_json::from_str(text)
             .map_err(|_| format!("{}: invalid JSON payload", self.name))?;

@@ -2,10 +2,10 @@
 #[cfg(test)]
 mod wayland;
 
-use super::{Artwork, css};
+use super::{Artwork, css, mappings};
 use gtk::glib;
 use std::{cell::RefCell, rc::Rc};
-use wallpaper_bind::Samples;
+use wallpaper_bind::{Sampler, Samples};
 use webkit6::{
     NavigationPolicyDecision, NetworkSession, PolicyDecisionType, Settings,
     UserContentInjectedFrames, UserContentManager, UserStyleLevel, UserStyleSheet, WebView,
@@ -20,12 +20,14 @@ pub struct Live {
 }
 
 fn sample(feed: &Rc<Live>) {
+    let mut sampler = feed.art.sampler();
     let live = Rc::downgrade(feed);
     glib::timeout_add_seconds_local(1, move || {
         let Some(live) = live.upgrade() else {
             return glib::ControlFlow::Break;
         };
-        live.update(&Samples::default());
+        let readings = sampler.as_mut().map(Sampler::sample).unwrap_or_default();
+        live.update(&readings);
         glib::ControlFlow::Continue
     });
 }
@@ -47,12 +49,13 @@ impl Live {
         feed
     }
 
-    fn update(&self, _samples: &Samples) -> bool {
+    fn update(&self, samples: &Samples) -> bool {
         let mut inputs = self.inputs.borrow_mut();
-        let values = inputs
+        let mut values = inputs
             .as_mut()
             .map(super::inputs::Inputs::sample)
             .unwrap_or_default();
+        mappings::apply(&self.art.mappings, samples, &mut values);
         let changed = self.install(css::stylesheet(&values));
         if let Some(state) = inputs.as_mut() {
             state.ack();

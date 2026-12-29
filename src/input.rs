@@ -50,16 +50,11 @@ fn picked_input(path: PathBuf) -> io::Result<Input> {
     if !reactive::extension(&path, "svg") {
         return Err(io::Error::other("expected .svg"));
     }
-    if has_reactive_suffix(&path) {
+    if reactive::is_reactive_svg(&path) {
         reactive_input(&path)
     } else {
         plain_svg(path)
     }
-}
-
-fn has_reactive_suffix(path: &Path) -> bool {
-    path.file_stem()
-        .is_some_and(|s| reactive::extension(Path::new(s), "reactive"))
 }
 
 fn reactive_input(path: &Path) -> io::Result<Input> {
@@ -112,9 +107,9 @@ mod tests {
     #[test]
     fn picker_requires_an_opt_in_suffix_but_svg_always_means_plain() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
-        assert!(has_reactive_suffix(Path::new("aurora.reactive.svg")));
-        assert!(has_reactive_suffix(Path::new("mixed.Reactive.SVG")));
-        assert!(!has_reactive_suffix(Path::new("wall.svg")));
+        assert!(reactive::is_reactive_svg(Path::new("aurora.reactive.svg")));
+        assert!(reactive::is_reactive_svg(Path::new("mixed.Reactive.SVG")));
+        assert!(!reactive::is_reactive_svg(Path::new("wall.svg")));
         let path = root.join("aurora.reactive.svg");
         let args = Cli::parse_from(["wallpaper-play", "--svg", path.to_str().unwrap()]);
         assert!(matches!(args.prepare().unwrap(), Input::Svg(_)));

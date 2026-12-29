@@ -59,7 +59,10 @@ fn unique_object<'de, A: MapAccess<'de>>(mut map: A) -> Result<Value, A::Error> 
         if out.contains_key(&key) {
             return Err(serde::de::Error::custom(format!("duplicate key {key:?}")));
         }
-        out.insert(key, map.next_value_seed(UniqueSeed)?);
+        let value = map
+            .next_value_seed(UniqueSeed)
+            .map_err(|e| serde::de::Error::custom(format_args!("{key:?}: {e}")))?;
+        out.insert(key, value);
     }
     Ok(Value::Object(out))
 }

@@ -1,12 +1,30 @@
 use super::*;
 
+mod daylight;
 mod limits;
 mod signals;
 mod user;
 use std::{fs, os::unix::fs::PermissionsExt};
 use tempfile::tempdir;
+use wallpaper_bind::{BatteryState, Samples};
 
 const EXAMPLE: &str = include_str!("../../tests/aurora.reactive.svg");
+
+const CPU: &str =
+    r#"{"version":1,"mappings":{"intensity":{"source":"cpu","map":{"kind":"range","out":[0,1]}}}}"#;
+
+const PAIR: &str = include_str!("../../tests/aurora.reactive.json");
+
+fn mapped(svg: &str, json: &str) -> mappings::Mappings {
+    let mut contract = xml::parse(svg, &File::open(".").unwrap()).unwrap();
+    mappings::parse(json, &mut contract).unwrap()
+}
+
+fn render(routes: &mappings::Mappings, samples: &Samples) -> String {
+    let mut values = Values::new();
+    mappings::apply(routes, samples, &mut values);
+    css::stylesheet(&values)
+}
 
 fn runtime() -> tempfile::TempDir {
     let root = tempdir().unwrap();
@@ -124,5 +142,49 @@ fn legacy_bindings_are_rejected_alone_or_alongside_signals() {
         for text in [old, mixed] {
             assert!(matches!(xml::parse(&text, &parent), Err(e) if e.contains("bindings")));
         }
+    }
+}
+
+#[test]
+fn sibling_owns_only_its_keys() {
+    let root = runtime();
+    let svg = root.path().join("same.reactive.svg");
+    let json = svg.with_extension("json");
+    fs::write(&svg, EXAMPLE).unwrap();
+    let load = || load_at(&svg, Some(root.path())).unwrap();
+    fs::write(&json, r#"{"version":1,"mappings":{}}"#).unwrap();
+    let before = load();
+    assert!(before.sampler().is_none());
+    let data = root.path().join("wallpaper/aurora/v1/data");
+    fs::write(data.join("intensity.json"), "0.75").unwrap();
+    fs::write(data.join("accent.json"), r##""#abcdef""##).unwrap();
+    fs::write(&json, CPU).unwrap();
+    let mut cpu = load();
+    assert!(cpu.sampler().is_some());
+    let mut values = cpu.inputs.as_mut().unwrap().sample();
+    assert!(!values.contains_key("intensity"));
+    mappings::apply(&cpu.mappings, &Samples::default(), &mut values);
+    assert_eq!(values["accent"].as_str(), "#abcdef");
+    assert!(!values.contains_key("intensity"));
+    fs::write(&json, CPU.replace("cpu", "battery")).unwrap();
+    let samples = Samples {
+        cpu: Some(25.),
+        battery_charge: Some(50.),
+        ..Samples::default()
+    };
+    mappings::apply(&cpu.mappings, &samples, &mut values);
+    assert_eq!(values["intensity"].as_str(), "0.25");
+    let battery = load();
+    assert!(battery.sampler().is_some());
+    fs::remove_file(&json).unwrap();
+    let mut mapped = Values::new();
+    mappings::apply(&battery.mappings, &samples, &mut mapped);
+    assert_eq!(mapped["intensity"].as_str(), "0.5");
+    let mut after = load();
+    assert!(after.sampler().is_none());
+    let external = after.inputs.as_mut().unwrap().sample();
+    assert_eq!(external["intensity"].as_str(), "0.75");
+    for art in [before, cpu, battery, after] {
+        assert_eq!(art.svg.as_ref(), EXAMPLE.as_bytes());
     }
 }
