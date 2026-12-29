@@ -179,3 +179,22 @@ fn all_signal_kinds_use_the_shared_clamping_stops_and_battery_states() {
     }
     assert!(!css.contains("--accent"));
 }
+
+#[test]
+fn sibling_preserves_adjacent_fractional_stops() {
+    let root = runtime();
+    let svg = root.path().join("art.reactive.svg");
+    let switch = r#""$defs": {"switch_0":{"x-kind":"data","type":"integer","enum":[0,1]},"#;
+    fs::write(&svg, EXAMPLE.replace(r#""$defs": {"#, switch)).unwrap();
+    fs::write(svg.with_extension("json"), STUDIO_BOUNDARIES).unwrap();
+    let art = load_at(&svg, Some(root.path())).unwrap();
+    let samples = Samples {
+        cpu: Some(100_f64.next_down()),
+        temperature: Some(97.),
+        ..Samples::default()
+    };
+    assert_eq!(
+        render(&art.mappings, &samples),
+        ":root{--accent:#ffffff !important;--intensity:1 !important;--switch_0:1 !important;}"
+    );
+}

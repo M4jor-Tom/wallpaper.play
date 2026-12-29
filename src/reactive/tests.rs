@@ -15,6 +15,15 @@ const CPU: &str =
 
 const PAIR: &str = include_str!("../../tests/aurora.reactive.json");
 
+const STUDIO_BOUNDARIES: &str = r##"{"version":1,"mappings":{
+    "intensity":{"source":"cpu","map":{"kind":"threshold","stops":[
+        {"at":0,"value":0},{"at":0.9999999999999999,"value":1},{"at":1,"value":0}]}},
+    "switch_0":{"source":"temperature","bounds":[0,125],"map":{"kind":"threshold","stops":[
+        {"at":0,"value":0},{"at":0.776,"value":1}]}},
+    "accent":{"source":"temperature","bounds":[0,125],"map":{"kind":"color_ramp","stops":[
+        {"at":0.7759999999999999,"value":"#000000"},{"at":0.776,"value":"#ffffff"}]}}
+}}"##;
+
 fn mapped(svg: &str, json: &str) -> mappings::Mappings {
     let mut contract = xml::parse(svg, &File::open(".").unwrap()).unwrap();
     mappings::parse(json, &mut contract).unwrap()
