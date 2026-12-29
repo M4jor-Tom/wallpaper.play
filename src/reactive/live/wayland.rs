@@ -61,11 +61,11 @@ async fn paint(app: &gtk::Application, feed: &Live) {
     assert!(!settings.enables_javascript());
     assert!(!settings.enables_javascript_markup());
     loaded(&first).await;
-    assert!(feed.update(&sample(Some(0.))).unwrap());
+    assert!(feed.update(&sample(Some(0.))));
     screenshot("HEADLESS-1", "empty").await;
-    assert!(feed.update(&sample(Some(100.))).unwrap());
+    assert!(feed.update(&sample(Some(100.))));
     screenshot("HEADLESS-1", "full").await;
-    assert!(!feed.update(&sample(Some(100.))).unwrap());
+    assert!(!feed.update(&sample(Some(100.))));
     // Only the controlled fixture gets host instrumentation, after the pixel checks.
     settings.set_enable_javascript(true);
     wait_js(&first, WATCH).await;
@@ -75,9 +75,9 @@ async fn paint(app: &gtk::Application, feed: &Live) {
     loaded(second).await;
     let output = connector(second);
     screenshot(&output, "steady").await;
-    assert!(feed.update(&sample(None)).unwrap());
+    assert!(feed.update(&sample(None)));
     screenshot(&output, "fallback").await;
-    assert!(feed.update(&Samples::default()).unwrap());
+    assert!(feed.update(&Samples::default()));
     WebViewExt::settings(second)
         .unwrap()
         .set_enable_javascript(true);
@@ -86,7 +86,7 @@ async fn paint(app: &gtk::Application, feed: &Live) {
         "getComputedStyle(document.querySelector('#glow stop')).stopColor==='rgb(94, 234, 212)'",
     )
     .await;
-    assert!(feed.update(&sample(Some(100.))).unwrap());
+    assert!(feed.update(&sample(Some(100.))));
     wait_js(second, GREEN).await;
     wait_js(&first, GREEN).await;
     sway(&["output", &output, "disable"]);
@@ -119,7 +119,7 @@ async fn clocks(view: &WebView, feed: &Live) {
     };
     for tick in 0..ticks {
         let level = if tick % 2 == 0 { 50. } else { 100. };
-        feed.update(&sample(Some(level))).unwrap();
+        feed.update(&sample(Some(level)));
         glib::timeout_future(Duration::from_secs(1)).await;
         let color = if tick % 2 == 0 {
             "getComputedStyle(document.querySelector('#glow stop')).stopColor==='rgb(128, 128, 0)'"

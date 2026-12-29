@@ -6,14 +6,21 @@ use rustix::fs::{AtFlags, Dir, Mode, OFlags, ResolveFlags, mkdirat, openat2, unl
 use std::{collections::BTreeMap, fs::File, io, os::unix::fs::MetadataExt, path::Path};
 
 // Reject special files after opening without blocking on a FIFO or acquiring a tty.
-pub(super) const READ_FLAGS: OFlags = OFlags::RDONLY
+const READ_FLAGS: OFlags = OFlags::RDONLY
     .union(OFlags::CLOEXEC)
     .union(OFlags::NONBLOCK)
     .union(OFlags::NOCTTY);
 
 pub(super) fn sibling(dir: &File, name: &str) -> io::Result<String> {
-    if name.contains('/') || name.contains('\0') || !name.ends_with(".signals.schema.json") {
+    if !name.ends_with(".signals.schema.json") {
         return Err(io::Error::other("expected a *.signals.schema.json sibling"));
+    }
+    read_local(dir, Path::new(name), 1 << 20, "1 MiB")
+}
+
+pub(super) fn read_local(dir: &File, name: &Path, limit: u64, label: &str) -> io::Result<String> {
+    if name.file_name() != Some(name.as_os_str()) {
+        return Err(io::Error::other("expected a local basename"));
     }
     let fd = openat2(
         dir,
@@ -22,7 +29,7 @@ pub(super) fn sibling(dir: &File, name: &str) -> io::Result<String> {
         Mode::empty(),
         ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
     )?;
-    super::read(File::from(fd), 1 << 20, "1 MiB")
+    super::read(File::from(fd), limit, label)
 }
 
 pub(super) struct Store {
@@ -52,7 +59,12 @@ impl Store {
     }
 
     pub(super) fn data(&self, key: &str) -> io::Result<Option<String>> {
-        match open_read(&self.data, &format!("{key}.json"), 64 << 10) {
+        match read_local(
+            &self.data,
+            Path::new(&format!("{key}.json")),
+            64 << 10,
+            "64 KiB",
+        ) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             result => result.map(Some),
         }
@@ -129,17 +141,6 @@ fn check_directory(file: &File, forbidden: u32) -> io::Result<()> {
     Ok(())
 }
 
-fn open_read(parent: &File, name: &str, limit: u64) -> io::Result<String> {
-    let fd = openat2(
-        parent,
-        name,
-        READ_FLAGS,
-        Mode::empty(),
-        ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
-    )?;
-    super::read(File::from(fd), limit, "64 KiB")
-}
-
 fn next_event(store: &Store, key: &str, events: &File) -> io::Result<Option<(String, String)>> {
     let mut dir = Dir::read_from(events)?;
     while let Some(entry) = dir.read().transpose()? {
@@ -157,7 +158,7 @@ fn event_text(events: &File, name: &str) -> Result<Option<String>, io::Error> {
     if !valid_event(name) {
         return Ok(None);
     }
-    open_read(events, name, 64 << 10)
+    read_local(events, Path::new(name), 64 << 10, "64 KiB")
         .map(Some)
         .or_else(|error| match error.kind() {
             io::ErrorKind::InvalidData | io::ErrorKind::FileTooLarge => Err(error),

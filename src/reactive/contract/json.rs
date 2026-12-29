@@ -1,9 +1,9 @@
 use serde::de::{DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Number, Value};
-use std::{collections::BTreeMap, fmt};
+use std::fmt;
 
-pub(super) fn parse(text: &str) -> Result<Value, String> {
+pub(in crate::reactive) fn parse(text: &str) -> Result<Value, String> {
     serde_json::from_str::<UniqueValue>(text)
         .map(|value| value.0)
         .map_err(|error| error.to_string())
@@ -48,15 +48,22 @@ impl<'de> Visitor<'de> for ValueVisitor {
         }
         Ok(Value::Array(out))
     }
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
-        let mut out = BTreeMap::new();
-        while let Some(key) = map.next_key::<String>()? {
-            crate::reactive::profile::ensure_new::<_, _, A::Error>(&out, &key)?;
-            out.insert(key, map.next_value_seed(UniqueSeed)?);
-        }
-        Ok(Value::Object(out.into_iter().collect::<Map<_, _>>()))
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Value, A::Error> {
+        unique_object(map)
     }
 }
+
+fn unique_object<'de, A: MapAccess<'de>>(mut map: A) -> Result<Value, A::Error> {
+    let mut out = Map::new();
+    while let Some(key) = map.next_key::<String>()? {
+        if out.contains_key(&key) {
+            return Err(serde::de::Error::custom(format!("duplicate key {key:?}")));
+        }
+        out.insert(key, map.next_value_seed(UniqueSeed)?);
+    }
+    Ok(Value::Object(out))
+}
+
 struct UniqueSeed;
 impl<'de> DeserializeSeed<'de> for UniqueSeed {
     type Value = Value;

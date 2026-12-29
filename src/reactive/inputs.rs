@@ -1,8 +1,11 @@
 #[cfg(test)]
 mod tests;
 
-use super::contract::{Contract, Kind};
 use super::files::Store;
+use super::{
+    CssValue, Values,
+    contract::{Contract, Kind},
+};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io,
@@ -12,8 +15,8 @@ use std::{
 pub(super) struct Inputs {
     contract: Contract,
     store: Store,
-    values: BTreeMap<String, f64>,
-    events: BTreeMap<String, (String, f64)>,
+    values: Values,
+    events: BTreeMap<String, (String, CssValue)>,
     delivered: BTreeSet<String>,
     gaps: BTreeSet<String>,
     invalid_data: BTreeSet<String>,
@@ -25,7 +28,7 @@ impl Inputs {
         let values = contract
             .signals
             .iter()
-            .filter_map(|(key, signal)| signal.default.map(|v| (key.clone(), v)))
+            .filter_map(|(key, signal)| signal.default.clone().map(|v| (key.clone(), v)))
             .collect();
         Ok(Self {
             contract,
@@ -38,16 +41,7 @@ impl Inputs {
         })
     }
 
-    pub(super) fn retain(&mut self, keys: &BTreeSet<String>) {
-        // One player owns the whole event namespace, even if a profile
-        // replaced the last binding to a queue.
-        self.contract
-            .signals
-            .retain(|key, signal| signal.kind == Kind::Event || keys.contains(key));
-        self.values.retain(|key, _| keys.contains(key));
-    }
-
-    pub(super) fn sample(&mut self) -> BTreeMap<String, f64> {
+    pub(super) fn sample(&mut self) -> Values {
         let keys: Vec<_> = self.contract.signals.keys().cloned().collect();
         for key in keys {
             let kind = self.contract.signals[&key].kind;
@@ -61,7 +55,7 @@ impl Inputs {
             self.events
                 .iter()
                 .filter(|(key, _)| !self.delivered.contains(*key))
-                .map(|(key, (_, value))| (key.clone(), *value)),
+                .map(|(key, (_, value))| (key.clone(), value.clone())),
         );
         values
     }
@@ -69,7 +63,7 @@ impl Inputs {
     fn sample_data(&mut self, key: &str) {
         let signal = &self.contract.signals[key];
         let result = match self.store.data(key) {
-            Ok(None) => Ok(signal.default),
+            Ok(None) => Ok(signal.default.clone()),
             Ok(Some(text)) => signal.decode(&text).map(Some),
             Err(error) => Err(error.to_string()),
         };

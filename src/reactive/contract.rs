@@ -1,13 +1,14 @@
-mod json;
+pub(super) mod json;
 mod schema;
 #[cfg(test)]
 mod tests;
 
 use jsonschema::Validator;
 use roxmltree::Node;
+pub(super) use schema::CssValue;
 use schema::Normalize;
 use serde_json::Value;
-use std::{collections::BTreeMap, fs::File, path::Path};
+use std::{collections::BTreeMap, fs::File};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -20,7 +21,7 @@ pub(super) struct Signal {
     validator: Validator,
     pub(super) kind: Kind,
     normalize: Normalize,
-    pub(super) default: Option<f64>,
+    pub(super) default: Option<CssValue>,
 }
 
 pub(super) struct Contract {
@@ -66,23 +67,16 @@ impl Contract {
     pub(super) fn from_xml(
         attribute: Option<&str>,
         nodes: &[Node<'_, '_>],
-        parent: Option<&File>,
+        parent: &File,
     ) -> Result<Self, String> {
-        match (attribute, nodes.len()) {
-            (Some(path), 0) => {
-                let parent = parent.ok_or("v2 sidecar requires the SVG parent directory")?;
-                let path = Path::new(path);
-                let name = path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .filter(|_| path.components().count() == 1)
-                    .ok_or("redirected schema path")?;
-                let text = super::files::sibling(parent, name)
-                    .map_err(|e| format!("signal contract: {e}"))?;
-                Self::parse(&text)
+        match (attribute, nodes) {
+            (Some(path), []) => {
+                let text = super::files::sibling(parent, path)
+                    .map_err(|e| format!("signal contract {path}: {e}"))?;
+                Self::parse(&text).map_err(|e| format!("{path}: {e}"))
             }
-            (None, 1) => Self::parse(&schema_text(nodes[0])?),
-            _ => Err("v2 requires exactly one schema attribute or child".into()),
+            (None, [schema]) => Self::parse(&schema_text(*schema)?),
+            _ => Err("expected exactly one schema attribute or child in signals".into()),
         }
     }
 }
@@ -118,64 +112,33 @@ fn parse_signal(name: &str, entry: &Value, defs: &Value) -> Result<Signal, Strin
     let selector = serde_json::json!({"$defs": defs, "$ref": format!("#/$defs/{name}")});
     let validator =
         jsonschema::draft202012::new(&selector).map_err(|error| format!("{name}: {error}"))?;
-    let default = default_value(name, entry, kind, (&validator, &normalize))?;
-    Ok(Signal {
+    let mut signal = Signal {
         name: name.into(),
         validator,
         kind,
         normalize,
-        default,
-    })
-}
-
-fn numeric_bounds(bounds: Option<[f64; 2]>) -> Result<[f64; 2], String> {
-    let bounds = bounds.ok_or("numeric signal requires explicit bounds")?;
-    if bounds[0].is_finite() && bounds[1].is_finite() && bounds[0] < bounds[1] {
-        Ok(bounds)
-    } else {
-        Err("numeric signal requires finite increasing bounds".into())
-    }
-}
-
-fn default_value(
-    name: &str,
-    entry: &Value,
-    kind: Kind,
-    (validator, normalize): (&Validator, &Normalize),
-) -> Result<Option<f64>, String> {
-    let Some(value) = entry.get("default") else {
-        return Ok(None);
+        default: None,
     };
-    if kind != Kind::Data {
-        return Err(format!("{name}: events cannot have defaults"));
+    if let Some(value) = entry.get("default") {
+        if kind == Kind::Event {
+            return Err(format!("{name}: events cannot have defaults"));
+        }
+        signal.default = Some(signal.checked(value)?);
     }
-    if !validator.is_valid(value) {
-        return Err(format!("{name}: default does not match schema"));
-    }
-    schema::value(name, normalize, value).map(Some)
+    Ok(signal)
 }
 
 impl Signal {
-    pub(super) fn decode(&self, text: &str) -> Result<f64, String> {
+    pub(super) fn decode(&self, text: &str) -> Result<CssValue, String> {
         let value: Value = serde_json::from_str(text)
             .map_err(|_| format!("{}: invalid JSON payload", self.name))?;
-        if !self.validator.is_valid(&value) {
-            return Err(format!(
-                "{}: payload does not match signal schema",
-                self.name
-            ));
-        }
-        schema::value(&self.name, &self.normalize, &value)
+        self.checked(&value)
     }
 
-    pub(super) fn bounds(&self, explicit: Option<[f64; 2]>) -> Result<[f64; 2], String> {
-        if let Some([low, high]) = explicit {
-            numeric_bounds(Some([low, high]))?;
+    pub(super) fn checked(&self, value: &Value) -> Result<CssValue, String> {
+        if !self.validator.is_valid(value) {
+            return Err(format!("{}: value does not match signal schema", self.name));
         }
-        match self.normalize {
-            Normalize::Number(schema) => numeric_bounds(explicit.or(schema)),
-
-            _ => Ok([0., 1.]),
-        }
+        schema::value(&self.normalize, value).map_err(|e| format!("{}: {e}", self.name))
     }
 }

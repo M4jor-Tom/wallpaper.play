@@ -1,7 +1,7 @@
 //! Select and validate exactly one input before GTK can take over an output.
 use std::{
     io::{self, Read},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 use crate::reactive;
@@ -13,7 +13,7 @@ pub struct Cli {
     /// Ordinary SVG, without system readings (legacy fallback: `WALLPAPER_PLAY_SVG`).
     #[arg(long)]
     svg: Option<PathBuf>,
-    /// Reactive SVG or JSON profile with CSS variable overrides.
+    /// Reactive SVG with declared signals.
     #[arg(long, conflicts_with = "svg")]
     reactive: Option<PathBuf>,
 }
@@ -47,20 +47,22 @@ impl Cli {
 }
 
 fn picked_input(path: PathBuf) -> io::Result<Input> {
-    let reactive = path
-        .file_stem()
-        .and_then(|s| std::path::Path::new(s).extension())
-        .is_some_and(|s| s.eq_ignore_ascii_case("reactive"));
-    if reactive {
-        return reactive_input(&path);
+    if !reactive::extension(&path, "svg") {
+        return Err(io::Error::other("expected .svg"));
     }
-    if reactive::extension(&path, "svg") {
-        return plain_svg(path);
+    if has_reactive_suffix(&path) {
+        reactive_input(&path)
+    } else {
+        plain_svg(path)
     }
-    Err(io::Error::other("expected .svg or .reactive.json"))
 }
 
-fn reactive_input(path: &std::path::Path) -> io::Result<Input> {
+fn has_reactive_suffix(path: &Path) -> bool {
+    path.file_stem()
+        .is_some_and(|s| reactive::extension(Path::new(s), "reactive"))
+}
+
+fn reactive_input(path: &Path) -> io::Result<Input> {
     reactive::load(path).map(Box::new).map(Input::Reactive)
 }
 
@@ -110,12 +112,9 @@ mod tests {
     #[test]
     fn picker_requires_an_opt_in_suffix_but_svg_always_means_plain() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
-        for name in ["aurora.reactive.svg", "cpu.reactive.json"] {
-            assert!(matches!(
-                picked_input(root.join(name)).unwrap(),
-                Input::Reactive(_)
-            ));
-        }
+        assert!(has_reactive_suffix(Path::new("aurora.reactive.svg")));
+        assert!(has_reactive_suffix(Path::new("mixed.Reactive.SVG")));
+        assert!(!has_reactive_suffix(Path::new("wall.svg")));
         let path = root.join("aurora.reactive.svg");
         let args = Cli::parse_from(["wallpaper-play", "--svg", path.to_str().unwrap()]);
         assert!(matches!(args.prepare().unwrap(), Input::Svg(_)));
@@ -125,8 +124,6 @@ mod tests {
         assert!(matches!(picked_input(plain.clone()), Ok(Input::Svg(_))));
         std::fs::write(&plain, "").unwrap();
         assert!(picked_input(plain).is_err());
-        let err = picked_input("bad.Reactive.SVG".into()).err().unwrap();
-        assert_eq!(err.kind(), io::ErrorKind::NotFound);
     }
 
     #[test]

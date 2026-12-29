@@ -1,19 +1,18 @@
-fn near(actual: f64, expected: f64) {
-    assert!((actual - expected).abs() < f64::EPSILON);
-}
-
 #[test]
 fn payload_contract() {
     let text = include_str!("../../../tests/aurora.signals.schema.json");
     let c = super::Contract::parse(text).unwrap();
     let p = &c.signals["build_progress"];
-    near(p.decode("0.75").unwrap(), 0.75);
+    assert_eq!(p.decode("0.75").unwrap().as_str(), "0.75");
     let error = p.decode("\"private-payload\"").unwrap_err();
     assert!(error.contains("build_progress") && !error.contains("private-payload"));
     for bad in ["1.5", "\"0.75\"", "true", "null", "0 1"] {
         assert!(p.decode(bad).is_err());
     }
-    near(c.signals["notification"].decode("null").unwrap(), 1.);
+    assert_eq!(
+        c.signals["notification"].decode("null").unwrap().as_str(),
+        "1"
+    );
     assert!(super::Contract::parse(&text.replace("\"default\": 0", "\"default\": 2")).is_err());
 }
 
@@ -35,14 +34,17 @@ fn scalar_contracts_and_offline_references() {
     "##,
     ))
     .unwrap();
-    near(c.signals["count"].decode("2").unwrap(), 2.);
+    assert_eq!(c.signals["count"].decode("2").unwrap().as_str(), "2");
     assert!(c.signals["count"].decode("2.5").is_err());
-    near(c.signals["choice"].decode("\"a\"").unwrap(), 0.);
-    near(c.signals["choice"].decode("\"b\"").unwrap(), 0.5);
-    near(c.signals["choice"].decode("\"c\"").unwrap(), 1.);
-    near(c.signals["single"].decode("\"only\"").unwrap(), 0.);
-    near(c.signals["flag"].decode("false").unwrap(), 0.);
-    near(c.signals["local"].decode("3").unwrap(), 3.);
+    assert_eq!(c.signals["choice"].decode("\"a\"").unwrap().as_str(), "0");
+    assert_eq!(c.signals["choice"].decode("\"b\"").unwrap().as_str(), "0.5");
+    assert_eq!(c.signals["choice"].decode("\"c\"").unwrap().as_str(), "1");
+    assert_eq!(
+        c.signals["single"].decode("\"only\"").unwrap().as_str(),
+        "0"
+    );
+    assert_eq!(c.signals["flag"].decode("false").unwrap().as_str(), "0");
+    assert_eq!(c.signals["local"].decode("3").unwrap().as_str(), "3");
     assert!(super::Contract::parse(&contract(r#""x":{"x-kind":"data","type":"number","minimum":0,"maximum":1,"properties":{"x":{"$ref":"file:///tmp/schema"}}}"#)).is_err());
     assert!(super::Contract::parse(&contract(r#""x":{"x-kind":"data","type":"number","minimum":0,"maximum":1,"$dynamicRef":"https://example.test/schema"}"#)).is_err());
     assert!(super::Contract::parse(&contract(r#""x":{"x-kind":"data","type":"number","minimum":0,"maximum":1,"$defs":{"nested":{"$id":"file:///x"}}}"#)).is_err());
@@ -74,24 +76,23 @@ fn references_must_name_a_signal_and_fit_the_hop_limit() {
 fn boolean_events_are_present_and_map_false_to_zero() {
     let c = super::Contract::parse(&contract(r#""pulse":{"x-kind":"event","type":"boolean"}"#))
         .unwrap();
-    near(c.signals["pulse"].decode("false").unwrap(), 0.);
-    near(c.signals["pulse"].decode("true").unwrap(), 1.);
+    assert_eq!(c.signals["pulse"].decode("false").unwrap().as_str(), "0");
+    assert_eq!(c.signals["pulse"].decode("true").unwrap().as_str(), "1");
 }
 
 #[test]
-fn numeric_and_enum_events_normalize_payloads_and_require_valid_bounds() {
+fn numeric_and_enum_events_preserve_units_and_encode_choices() {
     let c = super::Contract::parse(&contract(
         r#""count":{"x-kind":"event","type":"number","minimum":0,"maximum":10},"choice":{"x-kind":"event","type":"string","enum":["start","finish"]}"#,
     )).unwrap();
-    near(c.signals["count"].decode("7.5").unwrap(), 7.5);
-    near(c.signals["count"].bounds(None).unwrap()[1], 10.);
-    near(c.signals["choice"].decode("\"finish\"").unwrap(), 1.);
-    assert!(c.signals["count"].bounds(Some([2., 2.])).is_err());
-    assert!(
-        c.signals["count"]
-            .bounds(Some([0., f64::INFINITY]))
-            .is_err()
+    assert_eq!(c.signals["count"].decode("7.5").unwrap().as_str(), "7.5");
+    assert_eq!(
+        c.signals["choice"].decode("\"finish\"").unwrap().as_str(),
+        "1"
     );
+    assert!(c.signals["count"].decode("11").is_err());
+    let default = contract(r#""pulse":{"x-kind":"event","type":"boolean","default":true}"#);
+    assert!(super::Contract::parse(&default).is_err());
 }
 
 #[test]
@@ -120,13 +121,63 @@ fn rejects_bad_contract_shapes_and_recursive_duplicates() {
 
 #[test]
 fn bounds_require_finite_increasing_pairs() {
-    let c = super::Contract::parse(&contract(
-        r#""x":{"x-kind":"data","type":"number","minimum":0,"maximum":2}"#,
-    ))
-    .unwrap();
-    let bounds = c.signals["x"].bounds(None).unwrap();
-    near(bounds[0], 0.);
-    near(bounds[1], 2.);
-    assert!(c.signals["x"].bounds(Some([2., 2.])).is_err());
-    assert!(c.signals["x"].bounds(Some([0., f64::INFINITY])).is_err());
+    for fields in [
+        r#""minimum":0"#,
+        r#""maximum":2"#,
+        r#""minimum":2,"maximum":2"#,
+        r#""minimum":3,"maximum":2"#,
+        r#""minimum":0,"maximum":1e999"#,
+    ] {
+        let def = format!(r#""x":{{"x-kind":"data","type":"number",{fields}}}"#);
+        assert!(super::Contract::parse(&contract(&def)).is_err(), "{def}");
+    }
+    let def = contract(r#""x":{"x-kind":"data","type":"number"}"#);
+    let c = super::Contract::parse(&def).unwrap();
+    assert_eq!(
+        c.signals["x"].decode("9007199254740993").unwrap().as_str(),
+        "9007199254740993"
+    );
+}
+
+#[test]
+fn only_signal_names_can_become_property_names() {
+    let boolean = |key: &str| contract(&format!(r#""{key}":{{"x-kind":"data","type":"boolean"}}"#));
+    assert!(super::Contract::parse(&boolean(&"a".repeat(64))).is_ok());
+    for key in [
+        "",
+        "_x",
+        "Upper",
+        "x-y",
+        "--x",
+        "0",
+        "x;fill:red",
+        &"a".repeat(65),
+    ] {
+        assert!(super::Contract::parse(&boolean(key)).is_err(), "{key}");
+    }
+}
+
+#[test]
+fn final_colors() {
+    let text = contract(
+        r##""ink":{"x-kind":"data","type":"string","format":"color","default":"#112233"}"##,
+    );
+    let c = super::Contract::parse(&text).unwrap();
+    let ink = &c.signals["ink"];
+    assert_eq!(ink.default.as_ref().unwrap().as_str(), "#112233");
+    assert_eq!(
+        ink.decode(r##""#00FF0080""##).unwrap().as_str(),
+        "#00ff0080"
+    );
+    for value in [
+        " #abcdef",
+        "#abcdef\n",
+        "#abc",
+        "#112233;fill:red",
+        "#12345g",
+    ] {
+        assert!(ink.decode(&serde_json::json!(value).to_string()).is_err());
+    }
+    assert!(super::Contract::parse(&text.replace("#112233", "#fff")).is_err());
+    assert!(super::Contract::parse(&text.replace("color", "text")).is_err());
 }

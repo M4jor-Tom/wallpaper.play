@@ -48,12 +48,15 @@ fn picker_dispatch_is_between_explicit_flags_and_the_legacy_svg_environment() {
         assert_eq!(output.status.code(), Some(2), "{output:?}");
         String::from_utf8_lossy(&output.stderr).into_owned()
     };
-    assert!(run(&[], "tests/unsupported.json").contains("expected .svg or .reactive.json"));
-    assert!(
-        run(&["--reactive", "tests/unsupported.json"], "picked.svg").contains("reactive profile")
-    );
+    let profile = "tests/cpu.reactive.json";
+    assert!(run(&[], profile).contains("expected .svg"));
+    assert!(run(&["--reactive", profile], "picked.svg").contains("expected .svg"));
+    let tmp = tempfile::tempdir().unwrap();
+    let invalid = tmp.path().join("invalid.Reactive.SVG");
+    std::fs::write(&invalid, r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#).unwrap();
+    assert!(run(&[], invalid.to_str().unwrap()).contains("missing reactive signals"));
     assert!(run(&[], "missing file.svg").contains("missing file.svg"));
-    assert!(run(&[], "Cargo.toml").contains("expected .svg or .reactive.json"));
+    assert!(run(&[], "Cargo.toml").contains("expected .svg"));
     assert!(run(&["--svg", "explicit.svg"], "tests/unsupported.json").contains("explicit.svg"));
 }
 
@@ -61,11 +64,13 @@ fn picker_dispatch_is_between_explicit_flags_and_the_legacy_svg_environment() {
 fn reactive_is_explicit_and_never_retries_bad_metadata_as_an_image() {
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
     let svg = base.join("aurora.reactive.svg");
-    let invalid = base.join("unsupported.json");
+    let tmp = tempfile::tempdir().unwrap();
+    let invalid = tmp.path().join("invalid.reactive.svg");
+    std::fs::write(&invalid, r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#).unwrap();
     let output = player(&["--reactive", invalid.to_str().unwrap()], Some(&svg)).unwrap();
     assert_eq!(output.status.code(), Some(2));
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains("reactive profile"),
+        String::from_utf8_lossy(&output.stderr).contains("missing reactive signals"),
         "{output:?}"
     );
 }

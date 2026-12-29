@@ -1,14 +1,18 @@
 use super::*;
 
 #[test]
-fn checks_byte_limits_before_parsing() {
-    let dir = tempdir().unwrap();
-    for (ext, limit) in [("svg", 16), ("json", 1)] {
-        let path = dir.path().join(format!("large.{ext}"));
-        fs::File::create(&path)
+fn checks_svg_byte_limit_before_parsing() {
+    let dir = runtime();
+    let path = dir.path().join("large.svg");
+    fs::File::create(&path)
+        .unwrap()
+        .set_len((16 << 20) + 1)
+        .unwrap();
+    assert!(
+        load_at(&path, Some(dir.path()))
+            .err()
             .unwrap()
-            .set_len((limit << 20) + 1)
-            .unwrap();
-        assert!(load(&path).err().unwrap().to_string().contains("MiB"));
-    }
+            .to_string()
+            .contains("16 MiB")
+    );
 }

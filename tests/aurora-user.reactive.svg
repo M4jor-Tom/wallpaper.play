@@ -1,15 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1" preserveAspectRatio="none">
-  <metadata xmlns="http://www.w3.org/2000/svg">
-    <bindings xmlns="urn:wallpaper-play:bindings:2" schema="aurora.signals.schema.json">
-      <range name="--progress" source="user.build_progress" min="0" max="1"/>
-      <range name="--flash" source="user.notification" min="0" max="1"/>
-      <color name="--sky" source="daylight">
-        <stop at="0" value="#081027"/>
-        <stop at="100" value="#66bbff"/>
-      </color>
-    </bindings>
-  </metadata>
+  <metadata><signals xmlns="urn:wallpaper-play:signals:3" schema="aurora.signals.schema.json"/></metadata>
   <rect width="2" height="1" fill="black"/>
-  <rect width="1" height="1" fill="white" style="opacity:var(--progress,0)"/>
-  <rect x="1" width="1" height="1" fill="white" style="opacity:var(--flash,0)"/>
+  <rect width="1" height="1" fill="white" style="opacity:var(--build_progress,0)"/>
+  <rect x="1" width="1" height="1" fill="white" style="opacity:var(--notification,0)"/>
 </svg>

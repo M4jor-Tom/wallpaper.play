@@ -33,12 +33,7 @@ async fn probe(mode: &str, port: u16) {
         view.load_bytes(&svg, Some("image/svg+xml"), Some("UTF-8"), Some("file:///"));
         view
     } else {
-        Live::new(Artwork {
-            svg,
-            bindings: reactive::Bindings::new(),
-            inputs: None,
-        })
-        .view()
+        Live::new(Artwork { svg, inputs: None }).view()
     };
     let window = gtk::Window::builder().child(&view).build();
     window.fullscreen();
