@@ -7,6 +7,7 @@ use std::{path::Path, process::Command, time::Duration};
 
 mod helpers;
 mod isolation;
+mod producers;
 
 fn sample(charge: Option<f64>) -> Samples {
     Samples {
