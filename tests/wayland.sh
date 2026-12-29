@@ -81,29 +81,40 @@ print('PASS: reactive pixels, hotplug, clocks and script, event, file, network a
 PY
 # A private datagram receiver plays systemd's side of Type=notify. No user bus.
 python3 - "$3" <<'PY'
-import os, socket, subprocess, sys
+import os, shutil, socket, subprocess, sys
+from pathlib import Path
 root = os.environ['WALLPAPER_TEST_DIR']
 bad = root+'/bad.reactive.svg'
-invalid_v2 = root+'/invalid-v2.reactive.svg'
-with open(bad, 'w') as f: f.write('<svg xmlns="http://www.w3.org/2000/svg"/>')
-with open(invalid_v2, 'w') as f:
-    f.write(open('tests/aurora-user.reactive.svg').read().replace('user.build_progress', 'user.unknown'))
-with open(root+'/aurora.signals.schema.json', 'w') as f: f.write(open('tests/aurora.signals.schema.json').read())
-for addr, path, valid in [(root+'/artist', 'tests/aurora.reactive.svg', True),
-                          (root+'/custom', 'tests/cpu.reactive.json', True),
-                          (root+'/rejected', bad, False),
-                          ('@picker-'+os.path.basename(root), 'noctalia-plugin/wallpaper-play/examples/aurora.svg', True),
-                          (root+'/invalid', 'tests/unsupported.json', False),
-                          (root+'/invalid-v2', invalid_v2, False)]:
+Path(bad).write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+invalid = root+'/invalid.reactive.svg'
+shutil.copyfile('tests/aurora.reactive.svg', invalid)
+Path(invalid).with_suffix('.json').write_text(
+    '{"version":1,"mappings":{"unknown":{"source":"cpu","map":{"kind":"range","out":[0,1]}}}}')
+plain = root+'/plain.svg'
+shutil.copyfile(invalid, plain)
+Path(plain).with_suffix('.json').write_text('{')
+for addr, path, valid, *args in [(root+'/paired', 'tests/aurora.reactive.svg', True),
+                                (root+'/external', 'tests/aurora-user.reactive.svg', True),
+                                (root+'/not-selectable', 'tests/aurora.reactive.json', False),
+                                (root+'/rejected', bad, False),
+                                ('@picker-'+os.path.basename(root), 'noctalia-plugin/wallpaper-play/examples/aurora.svg', True),
+                                (root+'/invalid', 'tests/unsupported.json', False),
+                                (root+'/bad-sibling', invalid, False),
+                                (root+'/plain', plain, True),
+                                (root+'/explicit', invalid, True, '--svg', invalid)]:
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as receiver:
         receiver.bind('\0'+addr[1:] if addr.startswith('@') else addr)
         receiver.settimeout(8)
-        with subprocess.Popen([sys.argv[1]], env={**os.environ,'NOTIFY_SOCKET':addr,'WALLPAPER_PLAY_INPUT':path}) as child:
+        env = {**os.environ,'NOTIFY_SOCKET':addr,'WALLPAPER_PLAY_INPUT':path}
+        with subprocess.Popen([sys.argv[1], *args], env=env, stderr=None if valid else subprocess.PIPE) as child:
             try:
                 if valid:
                     assert receiver.recv(128) == b'READY=1' and child.poll() is None
                 else:
-                    assert child.wait(timeout=8) == 2
+                    _, error = child.communicate(timeout=8)
+                    assert child.returncode == 2, (path, error)
+                    if path == invalid:
+                        assert b'invalid.reactive.json: unknown: undeclared signal' in error, error
                     receiver.setblocking(False)
                     try: receiver.recv(128)
                     except BlockingIOError: pass
@@ -123,10 +134,10 @@ done
 [[ $painted == true ]]
 # A running player keeps its snapshot until restart.
 mv "$root/bad.reactive.svg" "$art"; sleep 2; kill -0 "$player"
-! grep -q 'missing reactive bindings' "$root/player.log" || exit 1
+! grep -q 'missing reactive signals' "$root/player.log" || exit 1
 kill "$player"; wait "$player" || :; unset player
 if WALLPAPER_PLAY_INPUT="$art" "$3" 2>"$root/restart.log"; then exit 1; fi
-grep -q 'missing reactive bindings' "$root/restart.log"
+grep -q 'missing reactive signals' "$root/restart.log"
 echo 'PASS: standalone player, readiness and restart boundary'
 # Verify file-signal delivery on two real layer-shell outputs after the prior player exits.
 python3 - "$3" <<'PY'
@@ -221,5 +232,5 @@ finally:
     try: player.wait(timeout=5)
     except subprocess.TimeoutExpired: player.kill(); player.wait()
     player_log.close()
-print('PASS: v2 two-output delivery, malformed retention, deletion, event transitions and no replay')
+print('PASS: two-output delivery, malformed retention, deletion, event transitions and no replay')
 PY

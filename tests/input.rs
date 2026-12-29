@@ -48,10 +48,13 @@ fn picker_dispatch_is_between_explicit_flags_and_the_legacy_svg_environment() {
         assert_eq!(output.status.code(), Some(2), "{output:?}");
         String::from_utf8_lossy(&output.stderr).into_owned()
     };
-    let profile = "tests/cpu.reactive.json";
+    let tmp = tempfile::tempdir().unwrap();
+    let profile = tmp.path().join("old.reactive.json");
+    std::fs::copy("tests/aurora.reactive.svg", tmp.path().join("art.svg")).unwrap();
+    std::fs::write(&profile, r#"{"version":1,"svg":"art.svg","overrides":{}}"#).unwrap();
+    let profile = profile.to_str().unwrap();
     assert!(run(&[], profile).contains("expected .svg"));
     assert!(run(&["--reactive", profile], "picked.svg").contains("expected .svg"));
-    let tmp = tempfile::tempdir().unwrap();
     let invalid = tmp.path().join("invalid.Reactive.SVG");
     std::fs::write(&invalid, r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#).unwrap();
     assert!(run(&[], invalid.to_str().unwrap()).contains("missing reactive signals"));

@@ -10,10 +10,7 @@
 let
   cfg = config.programs.wallpaper-play;
   pinned = "${cfg.svg}";
-  reactive = builtins.any (suffix: lib.hasSuffix suffix (lib.toLower pinned)) [
-    ".reactive.svg"
-    ".reactive.json"
-  ];
+  reactive = lib.hasSuffix ".reactive.svg" (lib.toLower pinned);
   variable = if reactive then "WALLPAPER_PLAY_INPUT" else "WALLPAPER_PLAY_SVG";
 in
 {
@@ -25,14 +22,15 @@ in
     enable = lib.mkEnableOption "the wallpaper-play animated SVG wallpaper";
 
     svg = lib.mkOption {
-      type = lib.types.nullOr lib.types.path;
+      type = lib.types.nullOr (
+        lib.types.addCheck lib.types.path (p: lib.hasSuffix ".svg" (lib.toLower (toString p)))
+      );
       default = null;
       description = ''
-        Optional wallpaper pin. As in the picker, `.reactive.svg` and
-        `.reactive.json` opt into reactive playback. A Noctalia selection
-        takes precedence until the picker is cleared. For a profile or v2
-        sidecar, keep sibling files together: pin a string such as
-        `"''${./art}/scene.reactive.json"`, not just the profile path.
+        Optional SVG pin. As in the picker, `.reactive.svg` opts into reactive
+        playback; other `.svg` files are plain images. Pin the directory with
+        `"''${./art}/scene.reactive.svg"` to keep the optional mapping and any
+        schema beside the SVG. A Noctalia selection takes precedence.
 
         Leave null when the noctalia plugin is active — that is the normal case,
         and it makes the plugin's settings picker the only source of truth.

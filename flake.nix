@@ -216,7 +216,7 @@
                 {
                   programs.wallpaper-play = {
                     enable = true;
-                    svg = "${./tests}/cpu.reactive.json";
+                    svg = "${./tests}/aurora.reactive.svg";
                   };
                 }
               ];
@@ -225,12 +225,18 @@
                 inherit (pkgs) lib;
               };
             };
+            invalid = evaluated.extendModules {
+              modules = [ { programs.wallpaper-play.svg = pkgs.lib.mkForce "/tmp/old.reactive.json"; } ];
+            };
+            acceptsPin = module: (builtins.tryEval module.config.programs.wallpaper-play.svg).success;
             plugins = evaluated.config.programs.noctalia.settings.plugins;
             # An explicit pin must also seed the plugin picker.
             seededSvg =
               evaluated.config.programs.noctalia.settings.plugin_settings."theta/wallpaper-play".svg or "";
             unit = evaluated.config.systemd.user.services.wallpaper-play;
           in
+          assert acceptsPin evaluated;
+          assert !acceptsPin invalid;
           pkgs.runCommand "check-noctalia-module"
             {
               enabled = builtins.toJSON plugins.enabled;
@@ -251,7 +257,7 @@
               echo "source=$source"
               echo "install=$install"
               echo "seededSvg=$seededSvg"
-              [ -f "$seededSvg" ] && [ -f "$(dirname "$seededSvg")/aurora.reactive.svg" ] || exit 1
+              [ -f "$seededSvg" ] && [ -f "$(dirname "$seededSvg")/aurora.reactive.json" ] || exit 1
               [ "$environment" = "\"WALLPAPER_PLAY_INPUT=$seededSvg\"" ] || exit 1
               [ "$envFile" = "-%h/.local/state/wallpaper-play/env" ] || {
                 echo "EnvironmentFile must match the path service.luau writes"; exit 1; }

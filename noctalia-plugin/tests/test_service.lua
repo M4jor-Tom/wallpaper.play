@@ -322,16 +322,16 @@ assert(not find(calls, "runAsync", TRANSIENT), "must not spawn a missing binary"
 assert(wallpaper(calls, false) == 0, "a missing renderer must not claim outputs")
 assert(find(calls, "notifyError"), "a missing renderer must be reported")
 
--- Reactive profiles share both launch paths. File names never enter shell commands.
+-- Reactive SVGs share both launch paths. File names never enter shell commands.
 for _, transient in ipairs({ false, true }) do
-    local path = '/tmp/My \\"wall".reactive.json'
+    local path = '/tmp/My \\"wall".reactive.svg'
     calls = load_service(path, TWO, { no_unit = transient })
     assert(
         find(calls, "writeFile")[3]
-            == 'WALLPAPER_PLAY_INPUT="/tmp/My \\\\\\"wall\\".reactive.json"\n',
+            == 'WALLPAPER_PLAY_INPUT="/tmp/My \\\\\\"wall\\".reactive.svg"\n',
         "systemd path escaping changed"
     )
-    assert(wallpaper(calls, false) == 2, "valid profile should claim both outputs")
+    assert(wallpaper(calls, false) == 2, "valid SVG should claim both outputs")
     assert(not transient or find(calls, "runAsync", TRANSIENT), "missing transient launch")
     for _, c in ipairs(calls) do
         assert(

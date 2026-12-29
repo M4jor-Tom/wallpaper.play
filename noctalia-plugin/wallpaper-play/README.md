@@ -37,9 +37,9 @@ surface on the affected outputs, so the two never draw over each other.
 3. The wallpaper starts immediately. noctalia stops drawing its own on every
    connected output, and monitors plugged in later are picked up automatically.
 
-**Hand-made reactive artwork:** choose `name.reactive.svg` for the artist's mappings or `name.reactive.json` for a profile that overrides them. The compound suffix opts into local system readings. Other `.svg` files remain ordinary images. Other `.json` files are rejected. The player never searches for a profile next to an SVG. See the [authoring guide](https://github.com/M4jor-Tom/wallpaper.play/blob/master/docs/reactive-svg.md).
+**Reactive artwork:** choose `name.reactive.svg`. Keep its optional `name.reactive.json` mappings and any signal schema beside the SVG. The player reads them automatically; never pick JSON. Without mappings, signals come from external publishers. Other `.svg` files remain ordinary images. See the [authoring guide](https://github.com/M4jor-Tom/wallpaper.play/blob/master/docs/reactive-svg.md).
 
-To pick up edits saved to the same path, run `systemctl --user restart wallpaper-play.service`.
+To pick up edits to the artwork, schema or mappings, run `systemctl --user restart wallpaper-play.service`.
 
 **To turn it off, clear the Wallpaper file field.** That is the off-switch: it
 stops the renderer and gives the outputs back to noctalia. Disabling the plugin
@@ -51,7 +51,7 @@ field is the clean path.
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `svg` | `file` | *(empty)* | Wallpaper file: a plain SVG, reactive SVG or reactive override profile. Existing SVG selections are preserved. Empty means the plugin claims nothing and starts nothing, which is also how you switch it off. |
+| `svg` | `file` | *(empty)* | Wallpaper file: a plain `.svg` or a `.reactive.svg`. Empty means the plugin claims nothing and starts nothing, which is also how you switch it off. |
 
 ## Notes
 

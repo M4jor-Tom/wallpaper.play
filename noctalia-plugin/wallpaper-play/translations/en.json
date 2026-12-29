@@ -2,7 +2,7 @@
   "settings": {
     "svg": {
       "label": "Wallpaper file",
-      "description": "Choose a static or animated .svg, a .reactive.svg, or its .reactive.json override profile. Restart after edits. Clear to restore Noctalia’s wallpaper."
+      "description": "Choose a plain .svg or a .reactive.svg. The player reads optional mappings beside the reactive SVG. Restart after edits. Clear to restore Noctalia’s wallpaper."
     }
   }
 }
