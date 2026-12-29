@@ -127,6 +127,22 @@ fn invalid_cables_name_the_target_before_opening_inputs() {
 }
 
 #[test]
+fn range_endpoints_must_match_the_schema_before_float_rounding() {
+    let dir = runtime();
+    let svg = dir.path().join("art.reactive.svg");
+    let json = svg.with_extension("json");
+    let schema = EXAMPLE.replace("\"maximum\":1", "\"maximum\":9007199254740992");
+    fs::write(&svg, schema).unwrap();
+    for out in ["[0,9007199254740993]", "[9007199254740993,0]"] {
+        fs::write(&json, CPU.replace("[0,1]", out)).unwrap();
+        let error = sibling_error(&svg);
+        assert!(error.contains("intensity"), "{error}");
+    }
+    fs::write(&json, CPU.replace("[0,1]", "[0,9007199254740992]")).unwrap();
+    load_at(&svg, Some(dir.path())).unwrap();
+}
+
+#[test]
 fn a_valid_mapping_cannot_hide_an_invalid_schema_default() {
     let dir = runtime();
     let svg = dir.path().join("art.reactive.svg");

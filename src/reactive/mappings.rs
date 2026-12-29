@@ -4,6 +4,7 @@ use super::{
     contract::{Contract, Signal, json},
     files,
 };
+use serde::Deserialize;
 use serde_json::Value;
 use std::{collections::BTreeMap, fs::File, io, path::Path};
 use wallpaper_bind::{Cable, Output, Samples};
@@ -36,14 +37,18 @@ pub(super) fn parse(text: &str, contract: &mut Contract) -> Result<Mappings, Str
             .signals
             .remove(&name)
             .ok_or_else(|| format!("{name}: undeclared signal"))?;
-        let cable = parse_cable(entry).map_err(|e| format!("{name}: {e}"))?;
+        let cable = parse_cable(&entry).map_err(|e| format!("{name}: {e}"))?;
         signal.validate_cable(&cable)?;
+        // Bind stores range endpoints as f64, which can round an integer into bounds.
+        if let Some(out) = entry["map"]["out"].as_array() {
+            out.iter().try_for_each(|n| signal.checked(n).map(drop))?;
+        }
         mappings.insert(name, (signal, cable));
     }
     Ok(mappings)
 }
 
-fn parse_cable(entry: Value) -> Result<Cable, String> {
+fn parse_cable(entry: &Value) -> Result<Cable, String> {
     // Serde also accepts positional structs and externally tagged unit variants.
     let map = &entry["map"];
     if !entry["source"].is_string()
@@ -60,7 +65,7 @@ fn parse_cable(entry: Value) -> Result<Cable, String> {
     if entry.get("overrides").is_some_and(|v| !v.is_object()) {
         return Err("overrides must be an object".into());
     }
-    let cable = serde_json::from_value::<Cable>(entry).map_err(|e| e.to_string())?;
+    let cable = Cable::deserialize(entry).map_err(|e| e.to_string())?;
     cable.validate()?;
     Ok(cable)
 }
