@@ -31,7 +31,8 @@ pub struct Artwork {
 
 impl Artwork {
     fn sampler(&self) -> Option<Sampler> {
-        (!self.mappings.is_empty()).then(Sampler::default)
+        let (sources, events) = mappings::needs(&self.mappings);
+        (!self.mappings.is_empty()).then(|| Sampler::default().only(&sources, &events))
     }
 }
 

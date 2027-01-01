@@ -1551,7 +1551,7 @@ checksum = "5c3082ca00d5a5ef149bb8b555a72ae84c9c59f7250f013ac822ac2e49b19c64"
 [[package]]
 name = "wallpaper-bind"
 version = "0.1.0"
-source = "git+https://github.com/M4jor-Tom/wallpaper.bind.git?rev=e67cd63410a37a921529af61a7b13feeccff6537#e67cd63410a37a921529af61a7b13feeccff6537"
+source = "git+https://github.com/M4jor-Tom/wallpaper.bind.git?rev=41f828eb61fdb554f47c57c78e6cd89dcdecb5cb#41f828eb61fdb554f47c57c78e6cd89dcdecb5cb"
 dependencies = [
  "serde",
  "serde_json",

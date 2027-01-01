@@ -45,6 +45,7 @@ if [[ $status != 1 ]] || ! grep -q 'WebKit web process terminated' "$root/death.
 fi
 "$2" --ignored --exact reactive::live::wayland::changes_css_without_reloading --nocapture
 "$2" --ignored --exact reactive::live::wayland::producers::same_art_three_producers --nocapture
+"$2" --ignored --exact reactive::live::wayland::producers::bound_event_paints_for_its_tick_only --nocapture
 python3 - "$2" <<'PY'
 import http.server, os, subprocess, sys, threading
 from pathlib import Path
@@ -64,6 +65,9 @@ for label, expected in [('empty',(255,0,0)), ('full',(0,255,0)), ('steady',(0,25
 for name, expected in [('from-cpu', (255,0,0)), ('held', (255,0,0)),
                        ('from-battery', (0,255,0)), ('published', (0,0,255))]:
     assert pixel(name, .45) == expected, name
+
+for name, expected in [('before-plug', (17,34,51)), ('plug', (255,255,255)), ('after-plug', (17,34,51))]:
+    assert pixel(name, .75) == expected, name
 
 hits = set()
 class Recorder(http.server.BaseHTTPRequestHandler):

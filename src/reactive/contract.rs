@@ -152,6 +152,13 @@ impl Signal {
         cable.overrides.values().try_for_each(check)
     }
 
+    /// A library event carries no payload, and only an event schema can accept `null`.
+    pub(super) fn validate_event(&self) -> Result<(), String> {
+        self.checked(&Value::Null)
+            .map(drop)
+            .map_err(|_| format!("{}: incompatible mapping target", self.name))
+    }
+
     pub(super) fn decode(&self, text: &str) -> Result<CssValue, String> {
         let value: Value = serde_json::from_str(text)
             .map_err(|_| format!("{}: invalid JSON payload", self.name))?;

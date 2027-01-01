@@ -7,9 +7,14 @@ use super::{
 use serde::Deserialize;
 use serde_json::Value;
 use std::{collections::BTreeMap, fs::File, io, path::Path};
-use wallpaper_bind::{Cable, Output, Samples};
+use wallpaper_bind::{Cable, Event, Output, Samples, Source};
 
-pub(super) type Mappings = BTreeMap<String, (Signal, Cable)>;
+pub(super) enum Producer {
+    Cable(Cable),
+    Event(Event),
+}
+
+pub(super) type Mappings = BTreeMap<String, (Signal, Producer)>;
 
 pub(super) fn load(parent: &File, name: &Path, contract: &mut Contract) -> io::Result<Mappings> {
     let file = match files::open_local(parent, name) {
@@ -37,15 +42,31 @@ pub(super) fn parse(text: &str, contract: &mut Contract) -> Result<Mappings, Str
             .signals
             .remove(&name)
             .ok_or_else(|| format!("{name}: undeclared signal"))?;
-        let cable = parse_cable(&entry).map_err(|e| format!("{name}: {e}"))?;
-        signal.validate_cable(&cable)?;
+        let producer = parse_producer(&entry).map_err(|e| format!("{name}: {e}"))?;
+        match &producer {
+            Producer::Cable(cable) => signal.validate_cable(cable)?,
+            Producer::Event(_) => signal.validate_event()?,
+        }
         // Bind stores range endpoints as f64, which can round an integer into bounds.
         if let Some(out) = entry["map"]["out"].as_array() {
             out.iter().try_for_each(|n| signal.checked(n).map(drop))?;
         }
-        mappings.insert(name, (signal, cable));
+        mappings.insert(name, (signal, producer));
     }
     Ok(mappings)
+}
+
+fn parse_producer(entry: &Value) -> Result<Producer, String> {
+    let Some(event) = entry.get("event") else {
+        return parse_cable(entry).map(Producer::Cable);
+    };
+    // Serde also accepts a unit variant as a map: {"plug": null}.
+    if entry.as_object().is_some_and(|fields| fields.len() != 1) || !event.is_string() {
+        return Err("expected only the name of an event".into());
+    }
+    Event::deserialize(event)
+        .map(Producer::Event)
+        .map_err(|e| e.to_string())
 }
 
 fn parse_cable(entry: &Value) -> Result<Cable, String> {
@@ -70,12 +91,28 @@ fn parse_cable(entry: &Value) -> Result<Cable, String> {
     Ok(cable)
 }
 
+/// What the sampler has to read.
+pub(super) fn needs(mappings: &Mappings) -> (Vec<Source>, Vec<Event>) {
+    let (mut sources, mut events) = (Vec::new(), Vec::new());
+    for (_, producer) in mappings.values() {
+        match producer {
+            Producer::Cable(cable) => sources.push(cable.source),
+            Producer::Event(event) => events.push(*event),
+        }
+    }
+    (sources, events)
+}
+
 pub(super) fn apply(mappings: &Mappings, samples: &Samples, values: &mut Values) {
-    for (name, (signal, cable)) in mappings {
-        let raw = match cable.resolve(samples) {
-            Ok(Some(Output::Number(n))) => Some(Value::Number(n)),
-            Ok(Some(Output::Color(c))) => Some(Value::String(c.as_str().to_owned())),
-            _ => None,
+    for (name, (signal, producer)) in mappings {
+        let raw = match producer {
+            Producer::Cable(cable) => match cable.resolve(samples) {
+                Ok(Some(Output::Number(n))) => Some(Value::Number(n)),
+                Ok(Some(Output::Color(c))) => Some(Value::String(c.as_str().to_owned())),
+                _ => None,
+            },
+            // Bind never repeats an event in consecutive samples, which leaves the gap tick.
+            Producer::Event(event) => samples.events.contains(event).then_some(Value::Null),
         };
         let value = raw
             .as_ref()

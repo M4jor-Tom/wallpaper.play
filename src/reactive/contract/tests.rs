@@ -98,6 +98,7 @@ fn numeric_and_enum_events_preserve_units_and_encode_choices() {
 #[test]
 fn rejects_bad_contract_shapes_and_recursive_duplicates() {
     assert!(super::Contract::parse(&contract(r#""x":{"type":"null"}"#)).is_err());
+    assert!(super::Contract::parse(&contract(r#""x":{"x-kind":"data","type":"null"}"#)).is_err());
     assert!(
         super::Contract::parse(&contract(
             r#""x":{"x-kind":"other","type":"number","minimum":0,"maximum":1}"#

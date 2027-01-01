@@ -12,7 +12,7 @@ In Noctalia's **Wallpaper file** picker, `WALLPAPER_PLAY_INPUT` and Home Manager
 
 For `name.reactive.svg`, the player looks only for `name.reactive.json` beside it. A missing file means no mappings; a present but invalid, unsafe or unreadable file stops startup. Explicit `--reactive name.svg` reads the declared signals but never looks for `name.json`. Old XML bindings and selectable JSON profiles are not supported.
 
-Restart after editing the SVG, schema or mappings (`systemctl --user restart wallpaper-play.service` for Noctalia). The player validates a snapshot before starting GTK. Readings and publications update once a second without restarting animations.
+Restart after editing the SVG, schema or mappings (`systemctl --user restart wallpaper-play.service` for Noctalia). The player validates a snapshot before starting GTK. Readings, events and publications update once a second without restarting animations.
 
 ## Declare final values in the SVG
 
@@ -68,12 +68,62 @@ Save the SVG above as `glow.reactive.svg` and the following as `glow.reactive.js
 
 Use only `version: 1` and `mappings`. Keys are declared signal names, not CSS names. Unknown fields, duplicate keys and incompatible targets fail startup. Every endpoint, stop and state value must satisfy the target schema, even on inactive branches.
 
-- `battery`, `cpu`, `ram`, `gpu` and `daylight` use 0–100 percent. For `temperature` (°C), `upload` and `download` (Mbit/s), supply increasing input `bounds` such as `[35, 85]` alongside `source`. Inputs are clamped to those bounds.
+A data signal takes one `source`:
+
+| Source | Reading | Input |
+|---|---|---|
+| `battery` | charge | percent |
+| `battery_health` | full charge against design charge | percent |
+| `power` | watts drawn from the battery, 0 while it is not discharging | bounded |
+| `cpu` | processor use | percent |
+| `cpu_peak` | use of the busiest core | percent |
+| `ram` | memory in use | percent |
+| `swap` | swap in use; no reading without swap | percent |
+| `gpu` | graphics processor use | percent |
+| `pressure` | highest 10-second stall share among CPU, memory and I/O | percent |
+| `disk_io` | share of the last second the busiest disk spent on I/O | percent |
+| `forks` | processes created per second | bounded |
+| `temperature` | °C | bounded |
+| `fan` | fastest fan, RPM | bounded |
+| `uptime` | hours since boot | bounded |
+| `upload`, `download` | Mbit/s | bounded |
+| `wifi` | link quality | percent |
+| `brightness` | backlight level | percent |
+| `displays` | number of connected outputs | bounded |
+| `sound`, `mic` | 100 while a playback or capture stream is running, else 0 | percent |
+| `typing` | keys per second on a built-in (PS/2) keyboard; no reading for USB keyboards | bounded |
+| `daylight` | solar elevation from −6° (0) through the horizon (50) to +6° (100) | percent |
+| `sun_arc` | 0 at sunrise, 50 at solar noon, 100 at sunset, held at the ends overnight; no reading where the sun does not rise | percent |
+| `moon` | position in the lunar cycle: 0 new, 50 full, 100 new again; mean phase, within about 14 hours of the true one | percent |
+| `season` | position in the year: 0 at the local winter solstice, 25 spring equinox, 50 summer solstice, 75 autumn equinox | percent |
+
+- The player reads only the sources and events the mapping file names, once a second; an unused source costs nothing.
+- Percent sources use 0–100. Bounded ones need increasing input `bounds` such as `[35, 85]` alongside `source`. Inputs are clamped to those bounds.
 - `range` maps to numeric `out: [min, max]`, which may be reversed. `threshold` takes the last numeric stop reached, including equality, and must start at zero. `color_ramp` interpolates two or more hex colors. Stop positions `at` are strictly increasing **fractions from 0 to 1**: `0.75` means 75% of the input range, not a raw temperature or rate.
 - Only `battery` supports `overrides`. A matching `ON_BATTERY`, `PLUGGED` or `NO_BATTERY` value takes precedence over charge.
-- Daylight is geometric solar elevation mapped from −6° (0%) through the horizon (50%) to +6° (100%), not measured brightness. Configure coordinates locally in `wallpaper/location.json` under `$XDG_CONFIG_HOME` (default `~/.config`); the file must be regular, not a symlink, and at most 4096 bytes. Without valid coordinates daylight is unavailable.
+- On laptops whose driver asks the firmware (Dell), each `fan` read takes about 10 ms, once a second while it is mapped.
+- `sound` and `mic` stay at 100 for about five seconds after the stream ends, because the sound server keeps the device open that long.
+- `daylight` and `sun_arc` are geometric, not measured brightness; they need coordinates, as does `season` for its hemisphere. `moon` needs only the clock. Configure coordinates locally in `wallpaper/location.json` under `$XDG_CONFIG_HOME` (default `~/.config`); the file must be regular, not a symlink, and at most 4096 bytes. Without valid coordinates `daylight`, `sun_arc` and `season` are unavailable.
 
-Each signal has one producer until restart. A mapped name ignores publications even if the reading is missing. An unavailable or invalid result uses the schema default, otherwise the player removes the property so CSS can fall back. Zero is a reading. Remove a mapping to publish that signal externally; remove the file or use `"mappings": {}` to disable system sampling entirely. Events are always external.
+### React to a system event
+
+An entry with the single field `event` binds an `x-kind: event` signal to an instant instead of a reading. `plug` is the charger being connected, `unplug` its removal:
+
+```json
+{
+  "version": 1,
+  "mappings": {
+    "charger_in": {"event": "plug"},
+    "charger_out": {"event": "unplug"}
+  }
+}
+```
+
+The event carries no payload, so the target must accept `null`, e.g. `"charger_in": {"x-kind":"event", "type":"null"}`. The player supplies `--charger_in:1` for one tick after the charger is connected, then removes it for at least one tick. Several signals can bind the same event. A `source` cannot target an event signal, nor an `event` a data signal. Nothing is queued: a change made while the player is stopped is missed.
+
+### One producer per signal
+
+Each signal has one producer until restart. A mapped name ignores publications even if the reading is missing or the event never happens; the player opens no queue for a bound event. An unavailable or invalid result uses the schema default, otherwise the player removes the property so CSS can fall back. Zero is a reading. Remove a mapping to publish that signal externally; remove the file or use `"mappings": {}` to disable system sampling entirely.
 
 ## Publish data and events
 
@@ -103,4 +153,4 @@ for _ in range(3):
     publish(root / 'events/notification' / f'{uuid.uuid4()}.json', None)
 ```
 
-One player consumes a runtime namespace. That player consumes all declared event queues, even those not referenced by the drawing; multiple players must not consume the same namespace. A valid event supplies a property for one tick followed by a gap tick with no property; its payload must match the schema. Malformed event files are discarded. A queued event survives player restart, so an event not removed before shutdown or a crash can be replayed. The player polls once a second, so delivery is not immediate, and the filesystem protocol makes no ordering guarantee between distinct event files. Do not rely on event ordering or use events for durable history.
+One player consumes a runtime namespace. That player consumes the queue of every unmapped event, even those not referenced by the drawing; multiple players must not consume the same namespace. A valid event supplies a property for one tick followed by a gap tick with no property; its payload must match the schema. Malformed event files are discarded. A queued event survives player restart, so an event not removed before shutdown or a crash can be replayed. The player polls once a second, so delivery is not immediate, and the filesystem protocol makes no ordering guarantee between distinct event files. Do not rely on event ordering or use events for durable history.
